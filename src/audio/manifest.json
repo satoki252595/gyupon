@@ -240,6 +240,104 @@
         "releaseS": 0.5
       }
     },
+    "paid": {
+      "file": "paid.m4a",
+      "v": "f51233269e",
+      "lufs": -23.1,
+      "voices": 2,
+      "priority": 3,
+      "minGapMs": 90
+    },
+    "balloon": {
+      "file": "balloon.m4a",
+      "v": "bdf7cd265a",
+      "lufs": -16.3,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 60
+    },
+    "drum": {
+      "file": "drum.m4a",
+      "v": "cc54a2f7ae",
+      "lufs": -15.1,
+      "voices": 3,
+      "priority": 7,
+      "minGapMs": 50
+    },
+    "gate": {
+      "file": "gate.m4a",
+      "v": "d7cf08f6bb",
+      "lufs": -17,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 100
+    },
+    "no": {
+      "file": "no.m4a",
+      "v": "9933a3a5ae",
+      "lufs": -21,
+      "voices": 1,
+      "priority": 4,
+      "minGapMs": 200
+    },
+    "lantern": {
+      "file": "lantern.m4a",
+      "v": "28d8d76803",
+      "lufs": -17.1,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 80
+    },
+    "stir": {
+      "file": "stir.m4a",
+      "v": "645a54748c",
+      "lufs": -20,
+      "voices": 1,
+      "priority": 5,
+      "minGapMs": 150
+    },
+    "wake": {
+      "file": "wake.m4a",
+      "v": "4c16822285",
+      "lufs": -16,
+      "voices": 1,
+      "priority": 7,
+      "minGapMs": 150
+    },
+    "push": {
+      "file": "push.m4a",
+      "v": "edf5f9af9d",
+      "lufs": -16.1,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 80
+    },
+    "arrive": {
+      "file": "arrive.m4a",
+      "v": "9faa04fef6",
+      "lufs": -14.1,
+      "voices": 1,
+      "priority": 9,
+      "minGapMs": 500,
+      "duck": {
+        "db": -7,
+        "holdS": 0.5,
+        "releaseS": 0.5
+      }
+    },
+    "bossHit": {
+      "file": "bossHit.m4a",
+      "v": "6d248a123b",
+      "lufs": -14.2,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 120,
+      "duck": {
+        "db": -5,
+        "holdS": 0.15,
+        "releaseS": 0.3
+      }
+    },
     "finale": {
       "file": "finale.m4a",
       "v": "a3c24a6a4b",

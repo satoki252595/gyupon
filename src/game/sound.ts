@@ -5,6 +5,7 @@ import type { PlayOptions } from '../shell/sfx';
 export const SOUNDS = [
   'tap', 'tick', 'squeeze', 'launch', 'launchbig', 'pop', 'join', 'bank', 'alljoin', 'bunch', 'bonk', 'tickle', 'stuck', 'smash', 'bell',
   'gianthit', 'giantgo', 'rise', 'event', 'parade', 'fever', 'store', 'finalestart', 'finale', 'win', 'lose', 'norope', 'streak',
+  'paid', 'balloon', 'drum', 'gate', 'no', 'lantern', 'stir', 'wake', 'push', 'arrive', 'bossHit',
 ] as const;
 export type Sound = (typeof SOUNDS)[number];
 
