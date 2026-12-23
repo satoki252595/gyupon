@@ -21,6 +21,7 @@ npm run build && npm run serve     # production build on http://localhost:8080
 | `npm run typecheck`, `npm test` | strict TypeScript, unit tests, purity of `src/sim/` |
 | `npm run smoke` | production build in WebKit and Chromium at 375x549, 402x714, 440x796 |
 | `npm run bots`, `npm run bots:selftest` | bot games against `tools/bots/gates.json` |
+| `node tools/hitch.mjs` | what would stall a first game: letters painted late, pixels read back, long frames |
 | `npm run shots` | labelled screenshots (`tools/scenes.mjs`) into `.scratch/shots/` |
 | `npm run frametime` | frame times with a slowed CPU |
 | `npm run audio`, `audio:check`, `audio:proof` | render the sound, check the files, measure the mix |
