@@ -6,26 +6,46 @@ No fonts are shipped, and the game asks no other host for anything.
 | File | What | Origin and licence |
 |---|---|---|
 | `assets/index-*.js` | game code, bundled | made for gyupon (this repository) |
-| `audio/bounce.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/alljoin.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/bank.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/bell.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/bonk.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/bunch.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/event.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/festival-calm.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/festival-fever.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/fever.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
-| `audio/hit.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/finale.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/finalestart.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/giantgo.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/gianthit.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/join.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/launch.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/launchbig.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/lose.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/norope.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/parade.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/pop.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/rise.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/smash.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/squeeze.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/store.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/streak.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/stuck.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/tap.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/tick.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/tickle.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
+| `audio/title-calm.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `audio/win.m4a` | music and effects, rendered by tools/audio from scores and synthesis in this repository | made for gyupon (this repository), with recordings of the Versilian Community Sample Library (CC0 1.0, https://github.com/sgossner/VCSL) |
 | `credits.html` | page, manifest, service worker, credits | made for gyupon (this repository) |
-| `icons/apple-touch-icon.png` | icons and social card, drawn in tools/release/icon-art.mjs | made for gyupon (this repository) |
-| `icons/favicon.png` | icons and social card, drawn in tools/release/icon-art.mjs | made for gyupon (this repository) |
-| `icons/icon-192.png` | icons and social card, drawn in tools/release/icon-art.mjs | made for gyupon (this repository) |
-| `icons/icon-512.png` | icons and social card, drawn in tools/release/icon-art.mjs | made for gyupon (this repository) |
-| `icons/icon-maskable-512.png` | icons and social card, drawn in tools/release/icon-art.mjs | made for gyupon (this repository) |
+| `icons/apple-touch-icon.png` | icons and social card, drawn in tools/release/icon-art.ts | made for gyupon (this repository) |
+| `icons/favicon.png` | icons and social card, drawn in tools/release/icon-art.ts | made for gyupon (this repository) |
+| `icons/icon-192.png` | icons and social card, drawn in tools/release/icon-art.ts | made for gyupon (this repository) |
+| `icons/icon-512.png` | icons and social card, drawn in tools/release/icon-art.ts | made for gyupon (this repository) |
+| `icons/icon-maskable-512.png` | icons and social card, drawn in tools/release/icon-art.ts | made for gyupon (this repository) |
 | `index.html` | page, manifest, service worker, credits | made for gyupon (this repository) |
 | `manifest.webmanifest` | page, manifest, service worker, credits | made for gyupon (this repository) |
-| `social-card.png` | icons and social card, drawn in tools/release/icon-art.mjs | made for gyupon (this repository) |
+| `social-card.png` | icons and social card, drawn in tools/release/icon-art.ts | made for gyupon (this repository) |
 | `sw.js` | page, manifest, service worker, credits | made for gyupon (this repository) |
 
 ## Recordings

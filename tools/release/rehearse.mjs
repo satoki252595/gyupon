@@ -135,6 +135,8 @@ const scenarios = {
       localStorage.setItem('other-game-save', 'x');
     });
     await startGame(page);
+    // something worth keeping: a best score and a cleared stage
+    await page.evaluate(() => window.__dbg.data({ best: 4321, taught: true, good: 5, stages: { s1: { stars: 2, best: 999 } } }));
     const before = dataOf(await save(page));
     h.dir = B;
     await update(page);
@@ -227,6 +229,8 @@ const scenarios = {
     await visit(page, h);
     await installed(page, B);
     await startGame(page);
+    // something worth keeping: a best score and a cleared stage
+    await page.evaluate(() => window.__dbg.data({ best: 4321, taught: true, good: 5, stages: { s1: { stars: 2, best: 999 } } }));
     const before = dataOf(await save(page));
     h.dir = A;
     await visit(page, h);

@@ -20,7 +20,7 @@ const RULES = [
   [/^(index\.html|manifest\.webmanifest|sw\.js|credits\.html)$/, 'page, manifest, service worker, credits', OURS],
   [/^assets\/[\w-]+\.js$/, 'game code, bundled', bundled],
   [/^assets\/[\w-]+\.css$/, 'styles', OURS],
-  [/^icons\/[\w-]+\.png$|^social-card\.png$/, 'icons and social card, drawn in tools/release/icon-art.mjs', OURS],
+  [/^icons\/[\w-]+\.png$|^social-card\.png$/, 'icons and social card, drawn in tools/release/icon-art.ts', OURS],
   [/^audio\/[\w-]+\.m4a$/, 'music and effects, rendered by tools/audio from scores and synthesis in this repository', `${OURS}, with recordings of the Versilian Community Sample Library (CC0 1.0, ${samples.source})`],
 ];
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));

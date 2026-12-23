@@ -1,8 +1,13 @@
 # ぎゅーぽん！ (gyupon)
 
-A real-time action game for phones, at a night festival. This repository holds the foundation
-(phone shell, sound pipeline, offline and release tooling, test harness) and a demo scene that
-uses all of it. The game itself comes next and replaces `src/demo/` and `src/sim/demo.ts`.
+Draw a loop at a night festival: the colour with the fewest in it flies out, and friends it meets
+fly along. One festival of 82 seconds, three stages, a guided practice. For phones, upright.
+
+- `src/sim/`: the rules. `core.ts` and `players.ts` (bots) are taken over from the design by
+  `tools/port-core.mjs`, never edited; `tests/parity.test.ts` proves it. `forecast.ts` draws the future.
+- `src/game/`: `main.ts` (screens, saving), `play.ts` (a running game), `hud.ts`, `guide.ts`, `shouts.ts`.
+- `src/art/`: cast, effects, letters and backgrounds, painted in code (Canvas 2D).
+- `src/shell/`: everything a phone needs. The title of the game is `title` in `game.config.json`.
 
 ```
 nix develop            # Node 22 (or use your own)
@@ -22,7 +27,7 @@ npm run build && npm run serve     # production build on http://localhost:8080
 | `npm run icons`, `npm run licenses` | icons and social card, `LICENSES.md` |
 | `npm run rehearse` | update, offline, broken release, rollback on one origin |
 
-`src/shell/app.ts` wires everything; a game supplies one `Game` object (see `src/demo/main.ts`).
+`src/shell/app.ts` wires everything; a game supplies one `Game` object (see `src/game/main.ts`).
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 
 Nothing is published: the Pages workflow is manual and switched off. Licences: `LICENSES.md`.
