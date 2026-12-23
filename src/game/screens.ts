@@ -4,7 +4,9 @@
  */
 import { drawRope, sunburst } from '../art/effects';
 import { goalLeft, RANKS, type Goal, type StageMode, type State } from '../sim/rules';
+import type { Item, nextItem } from './dex';
 import { fmt } from './hud';
+import { drawSnow } from './season';
 import { goalShare, stagePic } from './stage-pics';
 import { nameOf, starRopes, starsOf, tipOf } from './stages';
 import type { Art, View } from './view';
@@ -13,6 +15,7 @@ import { TIP_SIZE, titleLines } from './words';
 type Ctx = CanvasRenderingContext2D;
 type P2 = readonly [number, number];
 const TAU = Math.PI * 2;
+const FACE = '"Hiragino Maru Gothic ProN", "Hiragino Sans", system-ui, sans-serif';
 
 const CSS = `
 .gs-overlay.gs-start-gate{justify-content:flex-end;background:none}
@@ -37,6 +40,14 @@ const CSS = `
 .gy-way{min-height:60px;font-size:22px;border-radius:26px;padding:10px 18px}
 .gy-way small{font-size:14px;letter-spacing:0;text-shadow:none;color:#fff}
 .gy-way b{font-size:16px;color:#ffe23f;text-shadow:0 1px 0 #1c3b8c}
+.gy-day{flex-direction:column;gap:3px;min-height:62px;width:100%;max-width:340px;border-radius:24px;padding:8px 16px;background:rgba(43,20,84,.94);box-shadow:0 0 0 3.500px #ffd23f,0 6px 0 2px #1d0f45;text-shadow:none;font-size:18px;color:#ffe27a}
+.gy-day:active{box-shadow:0 0 0 3.500px #fff,0 2px 0 2px #1d0f45}
+.gy-day span{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px}
+.gy-day small{font-size:14px;color:#fff;letter-spacing:0}
+.gy-day b{font-size:19px;color:#fff}
+.gy-day i{font-style:normal;font-size:13px;color:#fff;background:#e2264d;border-radius:12px;padding:4px 10px}
+.gy-row .gy-third{font-size:17px;padding:10px 6px;min-height:52px;flex:1 1 0}
+.gy-btn:disabled{opacity:.5}
 .gy-new{outline:4px solid #ffe23f;outline-offset:4px;animation:gy-in .28s backwards,gy-glow 1.1s ease-in-out .3s infinite}
 .gy-plain{background:rgba(24,12,60,.72);text-shadow:none;box-shadow:0 0 0 2px rgba(255,255,255,.5) inset;font-size:14px;white-space:nowrap;min-height:46px;padding:8px 6px;flex:1}
 .gy-plain:active{box-shadow:0 0 0 2px #fff inset}
@@ -56,7 +67,7 @@ export function installStyle(): void {
   document.head.appendChild(s);
 }
 
-interface ButtonSpec { label: string; cls: string; onTap: () => void; html?: string; pressed?: boolean; aria?: string }
+interface ButtonSpec { label: string; cls: string; onTap: () => void; html?: string; pressed?: boolean; aria?: string; off?: boolean }
 /** One panel of buttons; showing it again replaces what was there. */
 export class Buttons {
   readonly el = document.createElement('div');
@@ -69,7 +80,8 @@ export class Buttons {
     this.el.hidden = true;
     this.el.replaceChildren();
   }
-  show(rows: ButtonSpec[][]): void {
+  /** `still`: they are there already, and only change. */
+  show(rows: ButtonSpec[][], still = false): void {
     let i = 0;
     this.el.replaceChildren(...rows.filter((r) => r.length).map((r) => {
       const row = document.createElement('div');
@@ -81,7 +93,8 @@ export class Buttons {
         if (b.html) e.innerHTML = b.html; else e.textContent = b.label;
         e.setAttribute('aria-label', b.aria ?? b.label);
         if (b.pressed !== undefined) e.setAttribute('aria-pressed', String(b.pressed));
-        e.style.animationDelay = `${i++ * 0.035}s`;
+        if (b.off) e.disabled = true;
+        if (still) e.style.animation = 'none'; else e.style.animationDelay = `${i++ * 0.035}s`;
         e.addEventListener('click', b.onTap);
         row.appendChild(e);
       }
@@ -103,7 +116,7 @@ function logo(ctx: Ctx, a: Art, W: number, y: number, s: number, t: number): voi
 }
 
 /** One picture tells the game: friends squeezed in the cord, and one of them shooting out of it. */
-export function drawTitle(ctx: Ctx, a: Art, v: View, t: number, best: number): void {
+export function drawTitle(ctx: Ctx, a: Art, v: View, t: number, best: number, snow = false): void {
   const W = v.fullW, H = v.fullH, top = v.oy / v.k;
   const { cast, fx } = a;
   wash(ctx, a, t);
@@ -128,36 +141,51 @@ export function drawTitle(ctx: Ctx, a: Art, v: View, t: number, best: number): v
   const hero = (sp: number, mood: 'lean' | 'wow', x: number, y: number, r: number, i: number, rot = 0): void => {
     ctx.fillStyle = 'rgba(20,4,40,.35)'; ctx.beginPath(); ctx.ellipse(x, y + r * 1.05, r * 1.05, r * 0.26, 0, 0, TAU); ctx.fill();
     const q = Math.sin(t * 6.4 + i * 2.6) * 0.035;
-    cast.draw(ctx, sp, mood, x, y, r, t, { sx: 1 + q, sy: 1 - q, phase: i * 1.7, rot });
+    cast.draw(ctx, sp, mood, x, y, r, t, { acc: true, sx: 1 + q, sy: 1 - q, phase: i * 1.7, rot });
   };
   hero(3, 'lean', cx - (84 - sq * 9) * u, cy + 6 * u, 37 * u, 3, 0.16);
   hero(2, 'lean', cx + (84 - sq * 9) * u, cy + 6 * u, 37 * u, 2, -0.16);
   hero(1, 'wow', cx, cy + 22 * u, 39 * u, 1);
   drawRope(ctx, loop.slice(0, 23), t, { width: 8 * u, mood: 'go' });
-  cast.draw(ctx, 0, 'fly', fxp, fyp, fr, t, { rot: 0.2 + Math.sin(t * 5) * 0.05, sx: 1.03, sy: 0.97 });
+  cast.draw(ctx, 0, 'fly', fxp, fyp, fr, t, { acc: true, rot: 0.2 + Math.sin(t * 5) * 0.05, sx: 1.03, sy: 0.97 });
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5;
   for (const q of [2.0, 2.45, 2.9]) { ctx.beginPath(); ctx.moveTo(fxp + Math.cos(q) * fr * 1.3, fyp + Math.sin(q) * fr * 1.3); ctx.lineTo(fxp + Math.cos(q) * fr * 1.72, fyp + Math.sin(q) * fr * 1.72); ctx.stroke(); }
+  if (snow) drawSnow(ctx, W, H, t);
   if (best) a.text.draw(ctx, 'さいこう ' + fmt(best), W * 0.3, fyp - 18 * u, 19, { style: 'white', maxW: W * 0.46 });
 }
 
-export function drawMenu(ctx: Ctx, a: Art, v: View, t: number, best: number, free: number): void {
+export function drawMenu(ctx: Ctx, a: Art, v: View, t: number, best: number, free: number, snow = false): void {
   const W = v.fullW, H = v.fullH, top = v.oy / v.k;
   wash(ctx, a, t);
   const room = H - top - free; // `free`: what the buttons need
   const y = H - free - Math.min(46, room * 0.14), r = Math.min(34, room * 0.115);
   // the logo keeps 24 px of air above what stands below it
-  const under = (best ? y - r * 2.35 - 14 : y - r * 2.6) - 24, s = Math.max(30, Math.min(76, W * 0.2, (under - top) / 2.68));
+  const under = (best ? y - r * 2.95 - 12 : y - r * 2.6) - 24, s = Math.max(30, Math.min(76, W * 0.2, (under - top) / 2.68));
   logo(ctx, a, W, top + s * 0.95, s, t);
   for (let i = 0; i < 4; i++) {
     const h = Math.abs(Math.sin(t * 3.4 + i * 0.8)), x = W / 2 + (i - 1.5) * r * 2.35;
     ctx.fillStyle = 'rgba(20,4,40,.35)'; ctx.beginPath(); ctx.ellipse(x, y + r * 1.05, r * (1 - h * 0.25), r * 0.25, 0, 0, TAU); ctx.fill();
-    a.cast.draw(ctx, i, h > 0.8 ? 'fly' : 'idle', x, y - h * r * 0.5, r, t, { phase: i * 1.3, sy: 1 + (h - 0.5) * 0.08, sx: 1 - (h - 0.5) * 0.06 });
+    a.cast.draw(ctx, i, h > 0.8 ? 'fly' : 'idle', x, y - h * r * 0.5, r, t, { acc: true, phase: i * 1.3, sy: 1 + (h - 0.5) * 0.08, sx: 1 - (h - 0.5) * 0.06 });
   }
-  if (best) a.text.draw(ctx, 'さいこう ' + fmt(best), W / 2, y - r * 2.35, 22, { style: 'white', maxW: W - 60 });
+  if (snow) drawSnow(ctx, W, H, t);
+  if (best) a.text.draw(ctx, 'さいこう ' + fmt(best), W / 2, y - r * 2.95, 20, { style: 'white', maxW: W - 60 });
 }
 
 // ------------------------------------------------------------ the result
-export interface ResultInfo { best: number; newBest: boolean; /** Way of the shrine at the start. */ way?: number }
+export interface ResultInfo {
+  best: number; newBest: boolean;
+  /** Way of the shrine at the start. */
+  way?: number;
+  /** Presents this game has brought, and the one that comes next. */
+  earned: readonly Item[];
+  next: ReturnType<typeof nextItem>;
+  wear: readonly (string | null)[];
+  /** It was the festival of a day. */
+  day?: { name: string; stamps: number; /** The first time that day. */ stamped: boolean };
+  snow?: boolean;
+  /** Where the card of the present lies, for a finger. */
+  card?: { x: number; y: number; w: number; h: number };
+}
 /** What the goal of a stage counts, as said on the result. */
 const UNIT: Partial<Record<Goal['type'], string>> = { pop: 'ひき', wake: 'ひき', parade: 'ひき', giant: 'ひき', balloon: 'こ', light: 'こ' };
 
@@ -168,29 +196,35 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
   wash(ctx, a, age);
   ctx.fillStyle = 'rgba(16,6,44,.5)'; ctx.fillRect(0, 0, W, H);
   fx.drawSky(ctx, 0);
+  if (info.snow) drawSnow(ctx, W, H, age, 0.55);
   const room = H - top - free, at = (u: number): number => top + room * u;
-  const f = Math.min(1.15, room / 400);
+  const f = Math.min(1.2, room / 400);
+  delete info.card;
   const goal = s.cfg.goal, left = goalLeft(s);
   const near = !s.win && goal && (goal.n > 12 ? left <= goal.n * 0.12 : left === 1 && goal.n > 1);
   const happy = s.win;
-  text.draw(ctx, run ? 'おしまい！' : s.win ? 'クリア！' : near ? 'おしい！' : 'ざんねん…', W / 2, at(0.1), 50 * f, { style: happy ? 'gold' : 'sky', age, t: age, wave: happy ? 3 : 0, maxW: W - 130 });
+  if (!run) text.draw(ctx, s.win ? 'クリア！' : near ? 'おしい！' : 'ざんねん…', W / 2, at(0.1), 50 * f, { style: happy ? 'gold' : 'sky', age, t: age, wave: happy ? 3 : 0, maxW: W - 130 });
 
   const k = Math.min(1, age / 0.9), e = 1 - (1 - k) ** 3;
-  const r = 27 * f, cy = at(run ? 0.88 : 0.885);
+  const r = (run ? 21.5 : 27) * f, cy = at(run ? 0.545 : 0.885);
   if (run) {
-    ctx.save(); ctx.translate(W / 2, at(0.31)); ctx.globalAlpha = 0.45; sunburst(ctx, 300 * f, age * 0.4, false); ctx.restore(); ctx.globalAlpha = 1;
-    text.draw(ctx, fmt(s.score * e), W / 2, at(0.31), 62 * f * (1 + Math.sin(k * Math.PI) * 0.12), { style: 'white', fix: Math.min(66, 62 * f), maxW: W - 40 });
+    text.draw(ctx, 'おしまい！', W / 2, at(0.07), 34 * f, { style: 'gold', age, t: age, wave: 3, maxW: W - 130 });
+    ctx.save(); ctx.translate(W / 2, at(0.19)); ctx.globalAlpha = 0.45; sunburst(ctx, 280 * f, age * 0.4, false); ctx.restore(); ctx.globalAlpha = 1;
+    text.draw(ctx, fmt(s.score * e), W / 2, at(0.19), 56 * f * (1 + Math.sin(k * Math.PI) * 0.12), { style: 'white', fix: Math.min(66, 56 * f), maxW: W - 40 });
     let q = 0;
     while (q + 1 < RANKS.length && s.score >= RANKS[q + 1]![0]) q++;
-    if (age > 0.35) {
-      text.draw(ctx, RANKS[q]![1], W / 2, at(0.475), 34 * f, { style: 'pink', age: age - 0.35, maxW: W - 60 });
-      const next = RANKS[q + 1];
-      const lines: [string, 'gold' | 'white' | 'dim'][] = [
-        info.newBest ? ['しんきろく！', 'gold'] : [`さいこうまで あと ${fmt(info.best - s.score + 1)}`, 'white'],
-        next ? [`「${next[1]}」まで あと ${fmt(next[0] - s.score)}`, 'dim'] : ['いちばん うえの くらい！', 'gold'],
-      ];
-      lines.forEach(([l, st], i) => text.draw(ctx, l, W / 2, at(0.585 + i * 0.075), (st === 'gold' ? 27 : 18) * Math.max(0.9, f), { style: st, maxW: W - 36 }));
+    if (age > 0.3) {
+      const next = RANKS[q + 1], { day } = info;
+      text.draw(ctx, day ? day.name : RANKS[q]![1], W / 2, at(0.302), 27 * f, { style: 'pink', age: age - 0.3, maxW: W - 60 });
+      const [line, st]: [string, 'gold' | 'white'] = info.newBest ? [day ? 'きょうの さいこう！' : 'しんきろく！', 'gold']
+        : day ? [`きょうの さいこうまで あと ${fmt(info.best - s.score + 1)}`, 'white']
+        : next && next[0] - s.score < info.best - s.score + 1 ? [`「${next[1]}」まで あと ${fmt(next[0] - s.score)}`, 'white'] : [`さいこうまで あと ${fmt(info.best - s.score + 1)}`, 'white'];
+      text.draw(ctx, line, W / 2, at(0.37), (st === 'gold' ? 21 : 17) * Math.max(0.95, f), { style: st, maxW: W - 36 });
+      if (day) stamp(ctx, 44, at(0.1), Math.min(31, 30 * f), day.stamps, day.stamped ? age - 0.8 : 9);
     }
+    const w = Math.min(343, W - 24), h = room * 0.335;
+    info.card = { x: (W - w) / 2, y: at(0.645), w, h };
+    gift(ctx, a, info, info.card, age);
   } else {
     const n = goal!.n, done = n - left, unit = UNIT[goal!.type] ?? 'かい';
     text.draw(ctx, nameOf(mode), W / 2, at(0.235), 22, { style: 'white', maxW: W - 60 });
@@ -211,13 +245,73 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
       text.draw(ctx, tipOf(mode), W / 2, y0 + 82, TIP_SIZE, { style: 'white', maxW: cw - 20 });
     }
   }
+  if (!run && info.earned.length) {
+    const w = Math.min(343, W - 24);
+    info.card = { x: (W - w) / 2, y: at(0.79), w, h: 74 };
+    gift(ctx, a, info, info.card, age);
+    fx.drawGround(ctx, 0);
+    return;
+  }
   const n = 4;
   for (let i = 0; i < n; i++) {
     const h = happy ? Math.abs(Math.sin(age * 5 + i * 0.7)) : 0, x = W / 2 + (i - (n - 1) / 2) * r * 2.4;
     ctx.fillStyle = 'rgba(20,4,40,.4)'; ctx.beginPath(); ctx.ellipse(x, cy + r * 1.05, r * (1 - h * 0.3), r * 0.25, 0, 0, TAU); ctx.fill();
-    cast.draw(ctx, i, happy ? (h > 0.4 ? 'fly' : 'idle') : i === Math.floor(age / 1.3) % 4 ? 'wow' : 'dizzy', x, cy - h * r * 0.6, r, age, { phase: i, sx: 1 - (h - 0.4) * 0.08, sy: 1 + (h - 0.4) * 0.1 });
+    cast.draw(ctx, i, happy ? (h > 0.4 ? 'fly' : 'idle') : i === Math.floor(age / 1.3) % 4 ? 'wow' : 'dizzy', x, cy - h * r * 0.6, r, age, { acc: true, phase: i, sx: 1 - (h - 0.4) * 0.08, sy: 1 + (h - 0.4) * 0.1 });
   }
   fx.drawGround(ctx, 0);
+}
+
+/** The present: the one that has just come, or the shape of the next and how far it is. */
+function gift(ctx: Ctx, a: Art, info: ResultInfo, c: { x: number; y: number; w: number; h: number }, age: number): void {
+  const { text, cast } = a, got = info.earned[0], { next } = info, tall = c.h > 100;
+  const born = got ? pop(age - 0.7) : 1;
+  if (born <= 0.02) return;
+  ctx.save();
+  ctx.translate(c.x + c.w / 2, c.y + c.h / 2); ctx.scale(born, born); ctx.translate(-c.w / 2, -c.h / 2);
+  ctx.fillStyle = 'rgba(43,20,84,.94)'; ctx.strokeStyle = got ? '#ffd23f' : '#9a86d8'; ctx.lineWidth = got ? 4.5 : 3;
+  ctx.beginPath(); ctx.roundRect(0, 0, c.w, c.h, 24); ctx.fill(); ctx.stroke();
+  const p = Math.min(78, c.h - 14), px = 12 + p / 2, py = tall ? c.h * 0.56 : c.h / 2, mid = (p + 22 + c.w - 8) / 2, room = c.w - p - 34;
+  ctx.fillStyle = got ? 'rgba(255,210,63,.2)' : 'rgba(12,4,36,.5)'; ctx.beginPath(); ctx.roundRect(px - p / 2, py - p / 2, p, p, 18); ctx.fill();
+  if (got) {
+    // whoever wears it shows it
+    const sp = Math.max(0, info.wear.indexOf(got.id)), hop = Math.abs(Math.sin(age * 5));
+    cast.draw(ctx, sp, 'fly', px, py + p * 0.14 - hop * 5, p * 0.31, age, { acc: got.id, phase: 1 });
+  } else if (next) cast.wardrobe.icon(ctx, next.item.id, px, py + Math.sin(age * 2.4) * 2, p / 66, true);
+  else cast.wardrobe.icon(ctx, 'hiyoko', px, py, p / 66);
+  const bar = (y: number, part: number): void => {
+    const w = room - 6, x = mid - w / 2;
+    ctx.fillStyle = 'rgba(12,4,36,.85)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(x, y - 7, w, 14, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(x + 3, y - 4, Math.max(8, (w - 6) * part * Math.min(1, Math.max(0, (age - 0.4) / 0.6))), 8, 4); ctx.fill();
+  };
+  const more = info.earned.length - 1, name = got && got.name + (more > 0 ? ` ほか ${more}こ` : '');
+  if (tall) {
+    text.draw(ctx, got ? 'あたらしい おみやげ！' : next ? 'つぎの おみやげ' : 'おみやげ ぜんぶ！', got ? c.w / 2 : mid, c.h * (got ? 0.165 : 0.24), got ? 23 : 21, { style: got ? 'gold' : 'white', maxW: got ? c.w - 24 : room });
+    if (got) text.draw(ctx, name!, mid, c.h * 0.42, 20, { style: 'white', maxW: room });
+    if (next) {
+      text.draw(ctx, `${got ? 'つぎまで ' : ''}あと ${fmt(next.left)}ぽん`, mid, c.h * (got ? 0.635 : 0.52), got ? 16 : 25, { style: got ? 'white' : 'gold', maxW: room });
+      bar(c.h * 0.82, next.part);
+    } else if (!got) text.draw(ctx, 'ありがとう！', mid, c.h * 0.58, 22, { style: 'gold', maxW: room });
+  } else if (got) {
+    text.draw(ctx, 'あたらしい おみやげ！', mid, c.h * 0.3, 19, { style: 'gold', maxW: room });
+    text.draw(ctx, name!, mid, c.h * 0.68, 18, { style: 'white', maxW: room });
+  }
+  ctx.restore();
+}
+
+/** はんこ: a red seal with the number of days; a new one comes down with a thump. */
+function stamp(ctx: Ctx, x: number, y: number, r: number, n: number, age: number): void {
+  if (age <= 0) return;
+  const u = Math.min(1, age / 0.16), k = 1 + (1 - u) * 1.6;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(-0.2); ctx.scale(k, k); ctx.globalAlpha = u;
+  ctx.fillStyle = '#fff3e0'; ctx.strokeStyle = '#e2264d'; ctx.lineWidth = r * 0.13;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = r * 0.06; ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, TAU); ctx.stroke();
+  // plain red letters, as a seal has them
+  ctx.fillStyle = '#d81f45'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `800 ${r * 0.4}px ${FACE}`; ctx.fillText('はんこ', 0, -r * 0.36);
+  ctx.font = `800 ${r * 0.66}px ${FACE}`; ctx.fillText(`${n}こ`, 0, r * 0.2, r * 1.4);
+  ctx.restore();
 }
 const pop = (t: number): number => { const u = Math.max(0, Math.min(1, t / 0.22)); return u * (2 - u) + Math.sin(u * Math.PI) * 0.3; };
 

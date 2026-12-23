@@ -14,6 +14,7 @@ import { drawHud, HudState, type Part, type Seen } from './hud';
 import { Shouts, type Shout } from './shouts';
 import { stagePic } from './stage-pics';
 import { lineOf, nameOf, tipOf, titleOf } from './stages';
+import { drawSnow, goldAt } from './season';
 import * as words from './words';
 import type { Sound } from './sound';
 import { W, type Art, type View } from './view';
@@ -46,6 +47,8 @@ export interface Host {
   duck(d: { db: number; holdS: number; releaseS: number }): void;
   onTaught(): void;
   onOver(s: State): void;
+  /** Does snow fall today? */
+  snow(): boolean;
   /** Audio time in beats, or null without sound: the dance keeps step with the music. */
   beat(): number | null;
 }
@@ -109,6 +112,10 @@ export class Play {
   private misses = 0;
   private ropes: number;
   private readonly board = new Board();
+  /** The golden friend of this festival: when it comes, who it is, and whether it went ぽん. */
+  private readonly goldT: number | null;
+  private goldId = -1;
+  gold = false;
   /** Points already sent to the score. */
   private paid = 0;
   /** How near the goal the stage was after the last shot. */
@@ -120,6 +127,7 @@ export class Play {
   constructor(s: State, host: Host) {
     this.s = s;
     this.host = host;
+    this.goldT = s.mode === 'run' ? goldAt(s.seed) : null;
     this.hud = new HudState(host.seen(), (p) => host.onSeen(p));
     this.hud.onStored = () => host.sound('store');
     this.hud.onTick = (step) => host.sound('tick', { step, gain: 1.2 });
@@ -252,6 +260,7 @@ export class Play {
     // a newcomer on the strip waits for cards, for big words, and for words in its own place
     const now = this.shouts.now;
     this.hud.update(s, dt, !!now && (!!now.pic || now.prio >= 3 || this.shouts.span![0] < 150));
+    if (this.goldT !== null && !this.gold && s.t >= this.goldT) this.golden();
     this.moveBits(dt);
     this.follow(dt);
     this.film();
@@ -746,6 +755,7 @@ export class Play {
     if (fever) this.hue(ctx, v, t);
     ctx.translate(wx + Math.sin(t * 97) * this.shake, wy + Math.cos(t * 83) * this.shake);
 
+    if (host.snow()) { ctx.translate(-wx, -wy); drawSnow(ctx, v.fullW, v.fullH, t, 0.5); ctx.translate(wx, wy); }
     this.drawGround(ctx, t);
     const stars = this.drawHerd(ctx, v, t, d);
     this.drawFlyers(ctx, t, d);
@@ -819,6 +829,26 @@ export class Play {
     }
   }
 
+  /** One friend carries a golden light for a while. Its colour, and what it is worth, stay as they are. */
+  private golden(): void {
+    const { s, host } = this;
+    const w = s.walkers.find((o) => o.id === this.goldId);
+    if (w) { this.goldAt = [w.x, w.y]; return; }
+    if (this.goldId < 0) {
+      if (s.phase !== 'play') return;
+      const mid = (o: Walker): number => Math.hypot(o.x - W / 2, o.y - s.H * 0.55) + (o.dizzy > 0 || s.t - o.born < 1 ? 999 : 0);
+      const next = s.walkers.reduce<Walker | null>((q, o) => (!q || mid(o) < mid(q) ? o : q), null);
+      if (next) { this.goldId = next.id; this.goldAt = [next.x, next.y]; host.sound('lantern'); }
+      return;
+    }
+    this.gold = true;
+    const [x, y] = this.goldAt, { fx } = host.art();
+    fx.star(x, y, '#ffe23f', 22, 260, 9); fx.ring(x, y, 70, '#ffe23f', 0.5, 8);
+    host.sound('store');
+    this.say({ ...words.SHOUTS.gold, prio: 3, life: 1.1, y: Math.max(150, y - 50) });
+  }
+  private goldAt: Point = [0, 0];
+
   /** Two layers: everybody, then the shade, then those the loop and its path touch. */
   private drawHerd(ctx: Ctx, v: View, t: number, d: number): (() => void) {
     const { s, host, pv, fc } = this;
@@ -873,6 +903,14 @@ export class Play {
         rot = clamp(w.vx / 20, -1, 1) * 0.07;
       }
       if (born < 1) { const b = born * (2 - born) + Math.sin(born * Math.PI) * 0.25; sx *= b; sy *= b; }
+      if (w.id === this.goldId && !this.gold) {
+        // behind it: its own colour stays what the rules go by
+        ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(a.fx.glows[1]!, x - 52, y - 52, 104, 104); ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#ffe23f'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(x, y + 1, 23, 0, TAU); ctx.stroke();
+        ctx.fillStyle = '#fff6b0'; ctx.beginPath();
+        for (let i = 0; i < 5; i++) { const q = t * (host.calm ? 0 : 1.6) + (i / 5) * TAU, px = x + Math.cos(q) * 26, py = y + 1 + Math.sin(q) * 26; for (let j = 0; j < 8; j++) { const e = (j / 8) * TAU, m = j % 2 ? 2 : 6; j ? ctx.lineTo(px + Math.cos(e) * m, py + Math.sin(e) * m) : ctx.moveTo(px + m, py); } ctx.closePath(); }
+        ctx.fill();
+      }
       if (r > 16) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(a.fx.glows[5]!, x - 46, y - 46, 92, 92); ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y + 1, 27 + Math.sin(t * 16) * 1.5, 0, TAU); ctx.stroke(); }
       cast.draw(ctx, w.c, mood, x, y, r, t, { sx, sy, rot, phase: w.id * 1.7 });
     };
@@ -906,7 +944,7 @@ export class Play {
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + this.dark * 0.5; ctx.drawImage(fx.glows[g.c]!, g.x - 85, g.y - 85, 170, 170); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     const c = pv?.kind === 'shot' ? pv.odds![0]!.c : -1;
     const mood: Mood = this.cine ? 'wow' : c === g.c ? 'fly' : c >= 0 ? 'angry' : 'idle';
-    cast.draw(ctx, g.c, mood, g.x + (this.cine ? Math.sin(t * 60) * 1.5 : 0), g.y - 2 - fall * fall * 420, 42, t, { sx: 1 + sq + breath, sy: 1 - sq - breath, phase: 2 });
+    cast.draw(ctx, g.c, mood, g.x + (this.cine ? Math.sin(t * 60) * 1.5 : 0), g.y - 2 - fall * fall * 420, 42, t, { acc: true, sx: 1 + sq + breath, sy: 1 - sq - breath, phase: 2 });
     if (age > 0.5 && !this.cine) {
       // who launches it: a bubble with the small one
       const y = g.y - 62 - Math.abs(Math.sin(t * 3.4)) * 3, yy = y < 116 ? g.y + 64 : y;
@@ -965,7 +1003,7 @@ export class Play {
       // faces stay upright: lean into the flight, never upside down
       const lean = clamp(f.dx, -1, 1) * 0.5;
       const beat = Math.sin(t * 30 + f.id) * 0.06;
-      cast.draw(ctx, f.c, 'fly', x, y, f.giant ? 44 : f.big ? 22 : 19, t, { rot: f.giant ? Math.sin(t * 9) * 0.25 : lean, sx: 1.06 + beat, sy: 0.98 - beat, phase: f.id });
+      cast.draw(ctx, f.c, 'fly', x, y, f.giant ? 44 : f.big ? 22 : 19, t, { acc: true, rot: f.giant ? Math.sin(t * 9) * 0.25 : lean, sx: 1.06 + beat, sy: 0.98 - beat, phase: f.id });
     }
   }
 
@@ -984,7 +1022,7 @@ export class Play {
       const u = clamp((age - i * 0.05) * 3.2, 0, 1), r = 50, up = base + (1 - u * (2 - u)) * 220;
       const hop = Math.abs(Math.sin(t * 8 + i * 0.8)) * 26 * u, q = Math.sin(t * 16 + i * 3) * 0.05;
       ctx.fillStyle = 'rgba(20,4,40,.4)'; ctx.beginPath(); ctx.ellipse(W * (0.14 + i * 0.24), up + r, r * 0.9, r * 0.22, 0, 0, TAU); ctx.fill();
-      cast.draw(ctx, i, 'fly', W * (0.14 + i * 0.24), up - hop, r, t, { sx: 1 + q, sy: 1 - q, rot: Math.sin(t * 6 + i) * 0.1, phase: i });
+      cast.draw(ctx, i, 'fly', W * (0.14 + i * 0.24), up - hop, r, t, { acc: true, sx: 1 + q, sy: 1 - q, rot: Math.sin(t * 6 + i) * 0.1, phase: i });
     }
   }
 

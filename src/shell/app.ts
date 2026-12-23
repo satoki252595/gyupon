@@ -242,6 +242,10 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
           g.onResume?.();
         },
       });
+      // back from the background: all at once, while the resume screen is up and nobody plays
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && repaints.check().length) loop.redraw();
+      });
       audio.music.play(opts.track);
       repaints.look();
       repaints.watch();

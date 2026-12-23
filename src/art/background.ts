@@ -2,7 +2,6 @@
  * background: the night festival, drawn in code (ported 1:1 from the style frame). It fills any
  * portrait size; `x0` lets it reach past the sides of the world.
  */
-import { isEmpty } from './atlas';
 import type { SelfHealing } from '../shell/repaint';
 
 type Ctx = CanvasRenderingContext2D;
@@ -185,7 +184,7 @@ export function createBackground(W: number, H: number, dpr: number, o: { horizon
 
   return {
     name: o.name ?? 'background', horizon, tall,
-    lost: () => isEmpty(st),
+    pages: () => [st],
     heal: paint,
     blank: () => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, st.width, st.height); },
     dispose: () => { st.width = st.height = 0; },

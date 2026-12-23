@@ -3,6 +3,7 @@
  * is new). `createCast(scale).draw(ctx, kind, mood, x, y, r, t, options)`.
  */
 import { Atlas } from './atlas';
+import { Wardrobe } from './wear';
 
 export type Mood = 'idle' | 'blink' | 'wow' | 'squish' | 'lean' | 'fly' | 'angry' | 'dizzy';
 type Ctx = CanvasRenderingContext2D;
@@ -309,11 +310,15 @@ const SPECIES: Species[] = [
 Object.assign(SPECIES[3]!.face, { my: 8, by: 6, bx: 24 });
 
 // ------------------------------------------------------------ drawing
-export interface DrawOptions { sx?: number; sy?: number; rot?: number; phase?: number; alpha?: number }
+export interface DrawOptions { sx?: number; sy?: number; rot?: number; phase?: number; alpha?: number; /** Wears its present: `true` its own (or what is lent today), a name just that. */ acc?: boolean | string | null }
 export interface Cast {
   draw(ctx: Ctx, sp: number, mood: Mood, x: number, y: number, r: number, t: number, o?: DrawOptions): void;
   prewarm(): void;
   atlases: Atlas[];
+  /** What each friend wears, and what all of them wear today. */
+  wear: readonly (string | null)[];
+  lent: string | null;
+  readonly wardrobe: Wardrobe;
 }
 const NONE: DrawOptions = {};
 
@@ -321,6 +326,7 @@ const NONE: DrawOptions = {};
 export function createCast(scale: number): Cast {
   const smallK = Math.min(2.2, (20 / 32) * scale * 1.2); // herd sizes
   const bigK = Math.min(5.2, (60 / 32) * scale); // title, finale, result
+  const wardrobe = new Wardrobe(scale);
   const small = new Atlas('cast-small');
   const big = new Atlas('cast-big');
 
@@ -378,11 +384,14 @@ export function createCast(scale: number): Cast {
     A.draw(ctx, key.body, k0, BOX, S.body);
     A.draw(ctx, key.face[m], k0, BOX, FACES[sp]![m]);
     for (let i = 0; i < S.front.length; i++) part(S.front[i]!, key.front[i]!);
+    const acc = o.acc === true ? (me.lent ?? me.wear[sp]) : o.acc;
+    if (acc) wardrobe.on(ctx, acc, sp);
     ctx.restore();
   }
   function prewarm(): void {
     const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d')!;
     for (let sp = 0; sp < 4; sp++) for (const m of MOODS) { draw(c, sp, m, 0, 0, 16, 1); draw(c, sp, m, 0, 0, 60, 1); }
   }
-  return { draw, prewarm, atlases: [small, big] };
+  const me: Cast = { draw, prewarm, atlases: [small, big, wardrobe.atlas], wear: [], lent: null, wardrobe };
+  return me;
 }

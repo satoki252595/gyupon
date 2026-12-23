@@ -7,6 +7,7 @@ import { CAST } from '../art/cast';
 import type { TextStyle } from '../art/text';
 import { GAME } from '../shell';
 import { STAGES, T, type PieceKind, type StageMode } from '../sim/rules';
+import { ITEMS } from './dex';
 import { lineOf, nameOf, NIGHTS, STAGE_ORDER, tipOf, titleOf } from './stages';
 
 /** Explained with a full card once in the life of a save. */
@@ -64,6 +65,7 @@ export const SHOUTS = {
   smash: say('ばきーん！', 40, 'gold'),
   bunch: say('ぎゅっ！', 34, 'gold'),
   bunchCost: say('ぎゅっ！', 34, 'gold', 'なわ -1'),
+  gold: say('きんいろ！', 48, 'gold'),
   light: say('ぽっ！', 36, 'gold'),
   gate: say('×2！', 40, 'gold'),
   balloon: say('ぱーん！', 40, 'gold'),
@@ -178,7 +180,7 @@ export const festivalWords = (told: Told, taught: boolean, hello = !taught): Wor
     shout(SHOUTS.finger); shout(SHOUTS.taught);
   }
   if (hello) for (const s of Object.values(HELLO)) add(s, HELLO_SIZE, 'white');
-  for (const k of ['start', 'lamp2', 'bell', 'fever', 'giant', 'giantBig'] as const) shout(SHOUTS[k]);
+  for (const k of ['start', 'gold', 'lamp2', 'bell', 'fever', 'giant', 'giantBig'] as const) shout(SHOUTS[k]);
   if (!told.lamp) shout(SHOUTS.lamp1);
   cards(told, [...MISTAKES, 'norope', 'nopal', 'chestnut', 'giant', 'giantHit', 'bell', 'parade'], add, card);
   if (!told.parade) card(newcomer(3), '');
@@ -210,6 +212,16 @@ export const stageWords = (m: StageMode, told: Told, met: boolean, bonus: number
   if (g.colorsLater) add(newcomer(g.colorsLater - 1), PLATE_SIZE, 'gold', W - 60);
 }).concat(pieceWords((STAGES[m].pieces ?? []).map((p) => p.t)));
 
+/** The presents: first what stands there at once. */
+export const dexWords = (): Word[] => list((add) => {
+  add('ずかん', 29, 'gold');
+  add(`${N}/`, 20, 'white');
+  for (const c of CAST) { add(c.name, 14, 'white', 78); add(c.name, 14, 'gold', 78); }
+  add(`${N},ぽんでもらえるっあと`, 15, 'white');
+  add('みんなに', 19, 'white');
+  for (const i of ITEMS) { add(i.name, 21, 'gold', 212); add(i.how, 15, 'white'); }
+  add('？？？', 21, 'white');
+});
 /** The logo of the home screen, painted again while the result or the map is looked at. */
 export const logoWords = (): Word[] => list((add) => { const [a, b] = titleLines(); add(a, 76, 'gold'); add(b, 87, 'pink'); });
 

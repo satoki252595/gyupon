@@ -206,7 +206,43 @@ test('painted canvases that WebKit emptied paint themselves again', async ({ pag
   expect(n).toBeGreaterThan(0);
   expect((await shell(page)).lostCanvases).toHaveLength(n);
   await expect.poll(async () => (await shell(page)).lostCanvases, { timeout: 12_000 }).toEqual([]);
-  expect((await shell(page)).heals).toBe(n);
+  expect((await shell(page)).heals).toBeGreaterThanOrEqual(n);
+});
+
+test('canvases are looked after without a stall: one pixel read in a frame at most', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const w = window as unknown as { reads: number[] }, real = CanvasRenderingContext2D.prototype.getImageData;
+    w.reads = [0];
+    CanvasRenderingContext2D.prototype.getImageData = function (...a: Parameters<typeof real>) { w.reads[w.reads.length - 1]!++; return real.apply(this, a); };
+    const next = () => { w.reads.push(0); requestAnimationFrame(next); };
+    requestAnimationFrame(next);
+  });
+  await open(page);
+  const most = async (ms: number) => {
+    await page.evaluate(() => { (window as unknown as { reads: number[] }).reads = [0]; });
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => { const { reads } = window as unknown as { reads: number[] }; return { most: Math.max(...reads), all: reads.reduce((a, b) => a + b, 0) }; });
+  };
+  await startGame(page); // a new player: the practice
+  const seen = [await most(7000)];
+  for (const [n, ms] of [[5, 7000], [0, 30_000]] as const) {
+    await page.evaluate((m) => { window.__dbg!.start(7, m); (window.__dbg as unknown as { bot(n: string): void }).bot('human'); }, n);
+    seen.push(await most(ms));
+  }
+  for (const s of seen) { expect(s.most).toBeLessThanOrEqual(1); expect(s.all).toBeGreaterThan(15); }
+});
+
+test('back from the background, what was lost is there at once', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  const left = await page.evaluate(() => {
+    window.__dbg!.pause();
+    window.__dbg!.blank();
+    document.dispatchEvent(new Event('visibilitychange'));
+    return (window.__dbg!.shell() as { lostCanvases: string[] }).lostCanvases;
+  });
+  expect(left).toEqual([]);
 });
 
 test('frozen with one seed, two visits give the same picture', async ({ page }) => {

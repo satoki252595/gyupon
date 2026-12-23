@@ -22,7 +22,6 @@ type Paint = (g: CanvasRenderingContext2D) => void;
 interface Box { x: number; y: number; w: number; h: number }
 
 let scratch: CanvasRenderingContext2D | null = null;
-let eye: CanvasRenderingContext2D | null = null;
 
 /** Smallest box around what `paint` inks, inside `box`, in its units. */
 export function measure(paint: Paint, box: Box): Box {
@@ -55,7 +54,7 @@ export function measure(paint: Paint, box: Box): Box {
 export class Atlas implements SelfHealing {
   readonly name: string;
   private readonly size: number;
-  private pages: { c: HTMLCanvasElement; g: CanvasRenderingContext2D; x: number; y: number; row: number }[] = [];
+  private sheets: { c: HTMLCanvasElement; g: CanvasRenderingContext2D; x: number; y: number; row: number }[] = [];
   private readonly map = new Map<string, Piece>();
   private readonly boxes = new Map<string, Box>();
   /** Goes up whenever everything has to be painted again. */
@@ -125,19 +124,19 @@ export class Atlas implements SelfHealing {
 
   /** Bytes of the pages. */
   get bytes(): number {
-    return this.pages.length * this.size * this.size * 4;
+    return this.sheets.length * this.size * this.size * 4;
   }
 
   clear(): void {
     this.epoch++;
     this.map.clear();
     this.wet.clear();
-    for (const p of this.pages) p.c.width = p.c.height = 0;
-    this.pages = [];
+    for (const p of this.sheets) p.c.width = p.c.height = 0;
+    this.sheets = [];
   }
 
-  lost(): boolean {
-    return this.pages.some((p) => isEmpty(p.c));
+  pages(): HTMLCanvasElement[] {
+    return this.sheets.map((p) => p.c);
   }
 
   heal(): void {
@@ -145,26 +144,26 @@ export class Atlas implements SelfHealing {
   }
 
   blank(): void {
-    if (!this.pages.length) this.page();
-    for (const { c, g } of this.pages) {
+    if (!this.sheets.length) this.page();
+    for (const { c, g } of this.sheets) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, c.width, c.height);
     }
   }
 
-  private page(): (typeof this.pages)[number] {
+  private page(): (typeof this.sheets)[number] {
     const c = document.createElement('canvas');
     c.width = c.height = this.size;
     const g = c.getContext('2d')!;
     g.fillStyle = '#fff'; // the probe
     g.fillRect(0, 0, 2, 2);
     const p = { c, g, x: 4, y: 4, row: 0 };
-    this.pages.push(p);
+    this.sheets.push(p);
     return p;
   }
 
-  private room(w: number, h: number): (typeof this.pages)[number] {
-    let p = this.pages.at(-1) ?? this.page();
+  private room(w: number, h: number): (typeof this.sheets)[number] {
+    let p = this.sheets.at(-1) ?? this.page();
     if (p.x + w > this.size) {
       p.x = 4;
       p.y += p.row;
@@ -172,17 +171,5 @@ export class Atlas implements SelfHealing {
     }
     if (p.y + h > this.size) p = this.page();
     return p;
-  }
-}
-
-/** Is the pixel in the corner gone? Looks through a 1x1 canvas, so the texture stays on the GPU. */
-export function isEmpty(c: HTMLCanvasElement): boolean {
-  eye ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
-  try {
-    eye.clearRect(0, 0, 1, 1);
-    eye.drawImage(c, 0, 0, 1, 1, 0, 0, 1, 1);
-    return eye.getImageData(0, 0, 1, 1).data[3] === 0;
-  } catch {
-    return false;
   }
 }

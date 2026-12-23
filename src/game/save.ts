@@ -1,7 +1,9 @@
 import type { SaveOptions } from '../shell';
 import type { Seen } from './hud';
 import type { Told } from './words';
+import { parseDay, twistOf } from '../sim/daily';
 import { STAGES, type Mode, type State } from '../sim/rules';
+import { checkDex, newDex, type Dex } from './dex';
 
 export interface StageRecord {
   /** 0 = not cleared yet. */
@@ -29,15 +31,25 @@ export interface SaveData {
   music: boolean;
   effects: boolean;
   /** A game that was interrupted. `core`: the rules it was played with. */
-  open: { core: string; s: State } | null;
+  open: { core: string; s: State; /** The day, when it was the festival of a day. */ day?: string } | null;
+  dex: Dex;
+  daily: Daily;
 }
+/** 「きょうの まつり」: the best of one day, and how many days were played to the end. */
+export interface Daily { day: string; best: number; stamps: number; last: string }
 
 export const saveOptions: SaveOptions<SaveData> = {
-  version: 1,
-  defaults: () => ({ best: 0, runs: 0, taught: false, good: 0, seen: {}, cards: {}, stages: {}, music: true, effects: true, open: null }),
-  migrations: {},
+  version: 2,
+  defaults: () => ({ best: 0, runs: 0, taught: false, good: 0, seen: {}, cards: {}, stages: {}, music: true, effects: true, open: null, dex: newDex(), daily: { day: '', best: 0, stamps: 0, last: '' } }),
+  migrations: {
+    // version 2 brought the presents: friends were not counted before, a festival has about 450
+    1: (d) => { const runs = typeof d.runs === 'number' && d.runs > 0 ? d.runs : 0; return { ...d, dex: { ...newDex(), c: { ...newDex().c, pops: runs * 450, runs } } }; },
+  },
   check: (d) => {
     if (!playable(d.open)) d.open = null;
+    d.dex = checkDex(d.dex);
+    const day = d.daily as Partial<Record<keyof Daily, unknown>>, num = (x: unknown): number => (typeof x === 'number' && x > 0 && Number.isFinite(x) ? Math.floor(x) : 0);
+    d.daily = { day: parseDay(day.day) ? String(day.day) : '', best: num(day.best), stamps: num(day.stamps), last: parseDay(day.last) ? String(day.last) : '' };
     for (const [m, r] of Object.entries(d.stages)) if (!STAGES[m as Mode] || !Number.isFinite(r?.stars) || !Number.isFinite(r?.best)) delete d.stages[m as Mode];
     return d;
   },
@@ -54,7 +66,8 @@ function playable(o: unknown): boolean {
 export function packState(s: State): State {
   return { ...s, path: null, len: 0, drawing: false, spent: false, pointer: null, ev: [] };
 }
-/** `cfg` comes from the rules again: other code compares against them. */
-export function unpackState(s: State): State {
-  return { ...(JSON.parse(JSON.stringify(s)) as State), cfg: STAGES[s.mode] };
+/** `cfg` comes from the rules again: other code compares against them. A day brings its twist. */
+export function unpackState(s: State, day?: string): State {
+  const d = parseDay(day);
+  return { ...(JSON.parse(JSON.stringify(s)) as State), cfg: d ? { ...STAGES[s.mode], ...twistOf(d).cfg } : STAGES[s.mode] };
 }

@@ -5,6 +5,7 @@
  * before anybody plays. One short scene per frame.
  */
 import type { FrameInfo } from '../shell';
+import { newDex, nextItem } from './dex';
 import { createGame, step, type Mode, type State } from '../sim/rules';
 import { Play, type Host } from './play';
 import * as screens from './screens';
@@ -55,7 +56,7 @@ export class Rehearsal {
       const s = createGame(3, 'run', { W, H: v.H });
       s.win = win; s.score = 98765;
       ctx.setTransform(v.k * px, 0, 0, v.k * px, 0, 0);
-      screens.drawResult(ctx, a, v, s, { best: 120000, newBest: win }, 2, 210);
+      screens.drawResult(ctx, a, v, s, { best: 120000, newBest: win, earned: [], next: nextItem(newDex()), wear: [] }, 2, 210);
     });
     return out;
   }
