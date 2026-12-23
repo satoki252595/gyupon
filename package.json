@@ -11,6 +11,7 @@
     "test": "vitest run",
     "smoke": "vite build && playwright test",
     "bots": "node tools/bots/run.mjs",
+    "bots:stages": "node tools/bots/run.mjs --gates=tools/bots/gates-stages.json",
     "bots:selftest": "node --disable-warning=ExperimentalWarning tools/bots/selftest.mjs",
     "shots": "node tools/shots.mjs",
     "frametime": "node tools/frametime.mjs",

@@ -1,9 +1,10 @@
 // Bot runner: plays many games of src/sim/bots.ts in several processes and holds the results
 // against tools/bots/gates.json. Exit code 1 when a gate fails.
-//   npm run bots [-- --gates=file.json --jobs=4 --games=200 --only=text --json=out.json]
+//   npm run bots [-- --gates=file.json --jobs=4 --games=200 --only=regexp --json=out.json]
 //
 // gates.json: { "gates": [ { "name", "policy", "stage", "games", "seed"?, "metric", "agg"?,
 //   "min"?, "max"?, "known"? } ] }
+//   stage   0..3, 10..13, 20..23 (see src/sim/bots.ts) or a night stage with its height, "n2_5:740"
 //   over    { "policy", "stage"? }: the value is divided by the same number of these games
 //   agg     mean (default), min, max, or a percentile like "p10" / "p50"
 //   known   { "min"?, "max"?, "why" }: a gate that is missed today and accepted for a reason.
@@ -19,10 +20,10 @@ const opt = (name, fallback) => {
   return a ? a.slice(name.length + 3) : fallback;
 };
 const { gates } = JSON.parse(fs.readFileSync(opt('gates', path.join(here, 'gates.json')), 'utf8'));
-const only = opt('only');
+const only = opt('only') && new RegExp(opt('only'));
 const forced = Number(opt('games', 0));
-const jobs = Math.max(1, Math.min(4, Number(opt('jobs', Math.min(4, os.availableParallelism())))));
-const chosen = gates.filter((g) => !only || g.name.includes(only));
+const jobs = Math.max(1, Math.min(6, Number(opt('jobs', Math.min(4, os.availableParallelism())))));
+const chosen = gates.filter((g) => !only || only.test(g.name));
 if (!chosen.length) throw new Error('no gate to check');
 
 // one batch per policy and stage; gates that look at the same games share them

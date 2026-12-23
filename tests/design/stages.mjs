@@ -258,6 +258,11 @@ export const NIGHT_STAGES = {
   "stars": [
    2,
    4
+  ],
+  "extra": [
+   0,
+   0,
+   1
   ]
  },
  "n1_8": {

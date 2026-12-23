@@ -1,5 +1,6 @@
 // One process of the bot runner: gets { policy, stage, first, count }, answers with the metrics.
 import { HEIGHTS, playOne } from '../../src/sim/bots.ts';
+import { play as playNight } from '../../src/sim/stage-players.ts';
 import * as habits from '../../tests/design/lazy.mjs';
 
 /** The tester's lazy habits (as delivered by the design), with the settings that scored best. */
@@ -10,6 +11,13 @@ function lazy(name, stage, seed) {
   return { score: r.score, win: r.win, dead: r.dead, pops: r.pops };
 }
 
+/** A night stage: "n2_5:740" is the stage and the height of the world. */
+function night(policy, stage, seed) {
+  const [id, H] = stage.split(':');
+  const r = playNight(id, Number(H), policy, seed);
+  return { win: r.win, seconds: r.t, used: r.used, pops: r.pops, left: r.left };
+}
+
 process.on('message', ({ policy, stage, first, count }) => {
-  process.send(Array.from({ length: count }, (_, i) => (policy.startsWith('lazy_') ? lazy(policy.slice(5), stage, first + i) : playOne(policy, stage, first + i))));
+  process.send(Array.from({ length: count }, (_, i) => (typeof stage === 'string' ? night(policy, stage, first + i) : policy.startsWith('lazy_') ? lazy(policy.slice(5), stage, first + i) : playOne(policy, stage, first + i))));
 });
