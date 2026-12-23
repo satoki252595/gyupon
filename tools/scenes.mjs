@@ -81,7 +81,7 @@ const CARDS = {
   none: `{ t: 'loop', kind: 'none', ${square} }`,
   norope: `{ t: 'loop', kind: 'norope', ${square} }`,
   tickle: `{ t: 'loop', kind: 'tickle', ${square} }`,
-  crowd: `{ t: 'loop', kind: 'crowd', ${square} }`,
+  crowd: `{ t: 'loop', kind: 'crowd', poly: [[60,250],[315,250],[315,470],[60,470]] }`,
   tie: `{ t: 'loop', kind: 'tie', ${square} }`,
   nopal: "{ t: 'volley', count: 3, mult: 1, tier: 1, finale: false, joins: 0 }",
 };
@@ -168,5 +168,10 @@ export const scenes = [
   { label: 'r-snow-title', day: '2026-12-24', data: rich, play: false },
   { label: 'r-snow-home', day: '2026-12-24', data: rich, setup: (p) => home(p) },
   { label: 'r-snow-game', day: '2026-12-24', data: rich, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 900, 's.flyers.length > 1 && s.t > 8'); await step(p, 8); } },
+  // the level: on the lantern, on a stage; the spark of a small loop in a まつり
+  { label: 's-level', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'slow', 4000, 's.fevers === 1 && s.fever <= 0 && s.t > 30'); await step(p, 20); } },
+  { label: 's-spark', data: taught, seed: 7, stage: 0, setup: async (p) => { await p.evaluate(() => window.__dbg.poke({ first: false, good: 9, fevers: 1, level: 2, fever: 60, feverLen: 60 })); await bot(p, 'h_near', 4000, 's.flyers.some((f) => f.landed && f.spark > 3)'); await step(p, 12); } },
+  { label: 's-worth', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'slow', 5000, 's.fevers === 2'); await step(p, 40); } },
+  { label: 's-stage-level', data: taught, seed: 5, stage: 6, setup: async (p) => { await bot(p, 'human', 5000, 's.level > 1'); await step(p, 12); } },
   { label: 'r-golden', data: rich, setup: async (p) => { await golden(p); } },
 ];

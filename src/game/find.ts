@@ -21,7 +21,7 @@ export function findLoop(s: State, what: string): Point[] | null {
       for (let x = s.A.x0 + r * 0.7; x < s.A.x1 - r * 0.5; x += 22) {
         const c = circle(s, x, y, r, 30, 0.8);
         const p = preview(s, c);
-        if (p.kind === what && (what !== 'crowd' || p.total < 10) && (what !== 'finale' || p.total >= 24)) return c;
+        if (p.kind === what && (what !== 'crowd' || (p.total > 9 && p.total < 12)) && (what !== 'finale' || p.total >= 24)) return c;
       }
   return null;
 }
