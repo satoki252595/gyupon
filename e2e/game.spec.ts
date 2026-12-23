@@ -317,7 +317,8 @@ for (const [name, size] of [['a small phone', { width: 320, height: 568 }], ['a 
       }
     };
     await inside();
-    await page.getByRole('button', { name: 'その1' }).tap();
+    await page.locator('.gy-way').tap();
+    await page.locator('.gy-btn').filter({ hasText: 'すすむ！' }).tap();
     await page.evaluate(() => { const g = window.__dbg as unknown as Dbg; g.poke({ t: 59.9, first: false }); });
     await expect.poll(async () => (await state(page)).screen).toBe('result');
     await inside();
