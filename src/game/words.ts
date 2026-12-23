@@ -189,7 +189,7 @@ export const festivalWords = (told: Told, taught: boolean, hello = !taught): Wor
   }
   if (hello) for (const s of Object.values(HELLO)) add(s, HELLO_SIZE, 'white');
   for (const k of ['start', 'gold', 'lamp2', 'bell', 'fever', 'giant', 'giantBig'] as const) shout(SHOUTS[k]);
-  add(worthLine(1).replace('1', N), subSize(SHOUTS.fever.size), 'white', W - 36);
+  add(worthLine(1).replace('1', N), subSize(SHOUTS.fever.size), 'white');
   add(worthTag(1).replace('1', N), TAG_SIZE, 'white');
   if (!told.lamp) shout(SHOUTS.lamp1);
   cards(told, [...MISTAKES, 'norope', 'nopal', 'chestnut', 'giant', 'giantHit', 'bell', 'parade'], add, card);

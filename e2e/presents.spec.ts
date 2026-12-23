@@ -227,3 +227,61 @@ test('nothing lies over a button on any screen', async ({ page }) => {
   await reachable(page, 'the pause');
 });
 
+
+test('no text breaks inside a word, also when the font is an eighth wider', async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await seen(page, { ...VETERAN, best: 1_234_567, daily: { day: '2027-05-05', best: 1_234_567, stamps: 128, last: '2027-05-05' } });
+  await open(page, '&day=2027-05-05');
+  /** Lines of every text on the page, and the texts that stick out of their button or the page. */
+  const look = () => page.evaluate(() => {
+    const lines: Record<string, number> = {}, out: string[] = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const text = n.textContent!.trim(), el = n.parentElement!;
+      if (!text || el.closest('script,style,[hidden]') || !el.checkVisibility?.()) continue;
+      const r = document.createRange();
+      r.selectNodeContents(n);
+      const all = [...r.getClientRects()].filter((q) => q.width > 1);
+      if (!all.length || (all[0]!.height < 3)) continue;
+      lines[text] = new Set(all.map((q) => Math.round(q.top))).size;
+      const box = (el.closest('button') ?? document.documentElement).getBoundingClientRect();
+      if (all.some((q) => q.left < box.left + 3 || q.right > box.right - 3)) out.push(text);
+    }
+    return { lines, out };
+  });
+  const wide = await page.addStyleTag({ content: 'html.wide *{letter-spacing:.125em!important}' });
+  expect(wide).toBeTruthy();
+  const check = async (name: string) => {
+    await page.waitForTimeout(400);
+    for (const size of [{ width: 320, height: 568 }, { width: 375, height: 549 }, page.viewportSize()!]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(250);
+      const a = await look();
+      await page.evaluate(() => document.documentElement.classList.add('wide'));
+      const b = await look();
+      await page.evaluate(() => document.documentElement.classList.remove('wide'));
+      expect(b.lines, `${name} ${size.width}`).toEqual(a.lines);
+      expect(b.out, `${name} ${size.width}`).toEqual([]);
+      for (const [text, n] of Object.entries(a.lines)) if (name !== 'title') expect(n, `${name} ${size.width}: ${text}`).toBe(1);
+    }
+    await page.setViewportSize(info.project.use.viewport!);
+  };
+  await check('title');
+  await startGame(page);
+  await check('menu');
+  for (const day of ['2027-05-06', '2027-05-07']) { // the other two festivals, with their line instead of the best score
+    await page.goto(`./?dbg=1&day=${day}`);
+    await page.waitForFunction(() => window.__dbg);
+    await page.addStyleTag({ content: 'html.wide *{letter-spacing:.125em!important}' });
+    await startGame(page);
+    await check(day);
+  }
+  await button(page, /みちゆき/).tap();
+  await check('map');
+  await button(page, 'メニュー').tap();
+  await button(page, /ずかん/).tap();
+  await check('dex');
+  await page.locator('.gy-dex [data-id="back"]').tap();
+  await button(page, 'まつりへ いく！').tap();
+  await end(page, { pops: 60, score: 1_234_567 });
+  await check('result');
+});

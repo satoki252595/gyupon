@@ -26,7 +26,7 @@ npm run build && npm run serve     # production build on http://localhost:8080
 | `npm run typecheck`, `npm test` | strict TypeScript, unit tests, purity of `src/sim/` |
 | `npm run smoke` | production build in WebKit and Chromium at 375x549, 402x714, 440x796 |
 | `npm run bots`, `npm run bots:selftest` | bot games against `tools/bots/gates.json` |
-| `npm run bots:stages` | every night stage at three heights: the noisy human clears it, lazy habits do not |
+| `npm run bots:stages` | every night stage at three heights: the noisy human clears it, lazy habits do not, the finale brings about half of the points |
 | `npm run bots:daily` | the three twists of the festival of the day |
 | `node tools/hitch.mjs` | what would stall a first game: letters painted late, pixels read back, long frames |
 | `node tools/moments.mjs`, `node tools/firsts.mjs` | frame times where they stalled once: practice, last bow, result; first seconds of each night stage |
@@ -40,3 +40,19 @@ npm run build && npm run serve     # production build on http://localhost:8080
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 
 Nothing is published: the Pages workflow is manual and switched off. Licences: `LICENSES.md`.
+
+## What a loop is worth
+
+All numbers are in `T` at the top of `tests/design/core.mjs`.
+
+- A friend counts `level` points: 1 at the start, one more with every まつり; on a stage one more with
+  every quarter of the goal. During a まつり double. The tag on the big lantern shows the product.
+- Every loop that flies or ties also lifts the total by 1 % for every second since the last one (at
+  most 6 %), so drawing faster brings nothing extra.
+- In a まつり a volley starts at x4, and one with fewer than 9 friends goes on as a spark.
+- A shot with 4 friends lights two lanterns. After 6 s without a new one the next shot lights one.
+- In the festival the loop after a failed one always flies.
+- The last loop is worth 3 + (points of all shots / 390) ^ 0.75. On a stage it brings at most about as
+  much as the stage did.
+
+The bot `slow` is a first-timer with measured habits; its gates are in `tools/bots/gates.json`.

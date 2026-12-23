@@ -216,6 +216,7 @@ test('after two failed loops a good one is shown until a shot works', async ({ p
     };
     const out = [g.state().helping];
     loop('tie'); out.push(g.state().helping);
+    g.poke({ missed: 0 }); // after a miss the next loop of three or more would fly
     loop('tie'); out.push(g.state().helping);
     for (let i = 0; i < 5 && g.state().helping; i++) loop('best');
     return [...out, g.state().helping];

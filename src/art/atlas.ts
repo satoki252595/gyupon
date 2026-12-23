@@ -3,7 +3,7 @@
  * on the GPU (no `willReadFrequently`: that would upload them for every frame). When WebKit
  * empties a page, a probe pixel tells, and every picture is painted again when it is next used.
  */
-import type { SelfHealing } from '../shell/repaint';
+import { justPainted, type SelfHealing } from '../shell/repaint';
 
 export interface Piece {
   img: HTMLCanvasElement;
@@ -101,6 +101,7 @@ export class Atlas implements SelfHealing {
     const p = this.room(w, h);
     const { g } = p;
     this.wet.add(p.c);
+    justPainted();
     g.save();
     g.beginPath();
     g.rect(p.x, p.y, w, h);

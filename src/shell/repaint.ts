@@ -9,6 +9,8 @@
  * all canvases, one per frame, at fixed times after the moments that can drop them; while playing
  * one after the other is read all the time, slowly. `check()` reads all at once: only for moments
  * nobody sees, like the return from the background behind the resume screen.
+ * A read also makes the browser finish all painting that still waits, so nothing is read until
+ * `STILL_MS` after the last picture was painted (`justPainted()`): 70 to 125 ms otherwise.
  * Only what is lost is painted and uploaded again.
  *
  *   const atlas = repaints.paintedCanvas('atlas', 1024, 1024, paintAtlas, [32, 32], () => upload());
@@ -38,8 +40,17 @@ interface Entry {
   lastRepaint: number;
 }
 
-/** When to look after a trigger, ms. */
-const LOOKS = [500, 1500, 3000, 6000];
+/** When to look after a trigger, ms; later when something is still being painted. */
+const LOOKS = [1000, 2500, 5000];
+/** So long nothing may have been painted before a canvas is read, ms. */
+const STILL_MS = 1000;
+
+let painted = -Infinity;
+/** Call whenever a picture is painted into a canvas that stays. */
+export function justPainted(): void {
+  painted = performance.now();
+}
+const still = (): boolean => performance.now() - painted >= STILL_MS;
 /** Repaints of one canvas in a row before it is left alone for `COOL_MS`. */
 const CAP = 2;
 const COOL_MS = 10_000;
@@ -58,6 +69,8 @@ export class Repaints {
   private quick = 0;
   private frame = 0;
   private at = 0;
+  /** Something was lost: usually everything is, so the next reads do not wait for stillness. */
+  private hurt = 0;
 
   /**
    * A canvas of `w` x `h` painted by `paint`. `probe` is a pixel that is opaque once painted.
@@ -81,6 +94,7 @@ export class Repaints {
     const e: Entry = { name, canvas, ctx, paint, probe, onRepaint, repaints: 0, lastRepaint: -Infinity };
     this.live.set(name, e);
     paint(ctx, canvas);
+    justPainted();
     return canvas;
   }
 
@@ -97,7 +111,7 @@ export class Repaints {
     this.own.delete(name);
   }
 
-  /** Go round all canvases at 0.5, 1.5, 3 and 6 s from now, one per frame. Cheap to call often. */
+  /** Go round all canvases at 1, 2.5 and 5 s from now, one per frame. Cheap to call often. */
   look(): void {
     if (this.timers.size > 12) return;
     for (const ms of LOOKS) {
@@ -113,15 +127,19 @@ export class Repaints {
   watch(): void {
     if (this.slow) return;
     const next = (): void => {
-      if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.one(); });
+      if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; if (this.free) this.one(); });
       this.slow = window.setTimeout(next, Math.min(PAUSE_MS, ROUND_MS / Math.max(1, this.probes().length)));
     };
     next();
+  }
+  private get free(): boolean {
+    return this.hurt > 0 || still();
   }
   private round(): void {
     this.quick = this.probes().length;
     const next = (): void => {
       this.frame = 0;
+      if (!this.free) { this.frame = requestAnimationFrame(next); return; } // the round waits, it is not lost
       this.one();
       if (--this.quick > 0) this.frame = requestAnimationFrame(next);
     };
@@ -131,7 +149,8 @@ export class Repaints {
   /** Read one pixel, of the canvas whose turn it is, and repair that one. */
   private one(): void {
     const all = this.probes(), p = all[this.at++ % Math.max(1, all.length)];
-    if (p?.lost()) p.heal();
+    this.hurt = Math.max(0, this.hurt - 1);
+    if (p?.lost()) { p.heal(); this.hurt = all.length; }
     else p?.fine?.();
   }
 
@@ -155,7 +174,7 @@ export class Repaints {
     if (e.repaints >= CAP && now - e.lastRepaint < COOL_MS) return false;
     e.repaints++;
     e.lastRepaint = now;
-    return this.mend(() => { clear(e); e.paint(e.ctx, e.canvas); e.onRepaint(); });
+    return this.mend(() => { clear(e); e.paint(e.ctx, e.canvas); justPainted(); e.onRepaint(); });
   }
 
   /** Reads all of them at once. */

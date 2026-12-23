@@ -174,7 +174,7 @@ class Gyupon implements Game {
         ...(open ? [[{ label: 'つづきから', cls: 'gy-big', onTap: () => this.tapped(() => this.resumeOpen()) }]] : []),
         [{ label: 'まつりへ いく！', cls: open ? 'gy-blue' : 'gy-big', onTap: () => this.tapped(() => this.begin('run')) }],
         ...(fresh ? [] : [
-          open ? [] : [{ label: 'きょうの まつり', aria: `きょうの まつり ${twistOf(day).name} はんこ ${d.daily.stamps}こ`, cls: 'gy-day', onTap: () => this.tapped(() => this.beginDay()), html: `<span>きょうの まつり <i>はんこ ${d.daily.stamps}こ</i></span><span><b>${twistOf(day).name}</b> <small>${d.daily.last === dayKey(day) ? `きょうの さいこう ${fmt(d.daily.best)}` : twistOf(day).line}</small></span>` }],
+          open ? [] : [{ label: 'きょうの まつり', aria: `きょうの まつり ${twistOf(day).name} はんこ ${d.daily.stamps}こ`, cls: 'gy-day', onTap: () => this.tapped(() => this.beginDay()), html: `<span>きょうの まつり <i>はんこ ${d.daily.stamps}こ</i></span><b>${twistOf(day).name}</b><small>${d.daily.last === dayKey(day) ? `きょうの さいこう ${fmt(d.daily.best)}` : twistOf(day).line}</small>` }],
           [
             { label: 'みちゆき', aria: `みちゆき ほし ${stars}`, cls: `gy-blue gy-way${!stars && !wear ? ' gy-new' : ''}`, onTap: () => this.tapped(() => this.map()), html: `みちゆき <b>★${stars}</b>` },
             { label: 'ずかん', aria: `ずかん ${d.dex.got.length} / ${ITEMS.length}`, cls: `gy-blue gy-way${wear ? ' gy-new' : ''}`, onTap: () => this.tapped(() => this.dex(null, () => this.menu())), html: `ずかん <b>${d.dex.got.length}/${ITEMS.length}</b>` },
@@ -416,9 +416,9 @@ class Gyupon implements Game {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     const calm = this.screen !== 'play' || this.age < 0.7, over = this.play?.s.phase === 'over';
-    this.prepaint.run(a.text, calm ? 4 : over ? 3 : 1, ctx, calm ? 16 : over ? 8 : 3);
+    this.prepaint.run(a.text, calm ? 4 : over ? 3 : 1, ctx, calm ? 8 : over ? 6 : 3);
     a.pieces.work(ctx, 2);
-    a.text.budget = this.screen === 'play' || info.paused ? Infinity : 12;
+    a.text.budget = this.screen === 'play' || info.paused ? Infinity : 6;
     if (this.screen === 'play' && this.play) this.play.draw(ctx, this.view, px, alpha, info);
     else {
       const k = this.view.k * px, d = this.app.save.data;

@@ -9,6 +9,7 @@ import { Guests } from '../art/guests';
 import { Pieces } from '../art/pieces';
 import { FestText } from '../art/text';
 import type { GameRect, Repaints } from '../shell';
+import { justPainted } from '../shell/repaint';
 
 export const W = 375;
 
@@ -83,6 +84,7 @@ export class Paints {
       this.repaints.release(name);
       const b = createBackground(Math.ceil(v.fullW), Math.ceil(v.fullH), Math.min(scale, 2.2), { horizon: h, name });
       this.repaints.adopt(b);
+      justPainted();
       return b;
     };
     this.art.bg?.dispose();

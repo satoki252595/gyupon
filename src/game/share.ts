@@ -5,6 +5,7 @@
  * over at once: Safari refuses a share that had to wait for something.
  */
 import { GAME } from '../shell';
+import { justPainted } from '../shell/repaint';
 import type { Art } from './view';
 
 type Ctx = CanvasRenderingContext2D;
@@ -108,7 +109,10 @@ export class Share {
   }
   /** One step, between two frames of the result. */
   work(): void {
-    this.todo.shift()?.();
+    const step = this.todo.shift();
+    if (!step) return;
+    step();
+    justPainted();
   }
   /** Inside the tap, and nothing awaited before `share`: Safari would refuse it. */
   open(): void {

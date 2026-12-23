@@ -31,7 +31,7 @@ const CSS = `
  padding:0 14px calc(var(--gs-safe-bottom,0px)*.7 + 16px)}
 .gy-ui[hidden]{display:none}
 .gy-row{display:flex;gap:12px;justify-content:center;width:100%;max-width:400px}
-.gy-btn{pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
+.gy-btn{white-space:nowrap;pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
  min-height:52px;padding:13px 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;animation:gy-in .28s cubic-bezier(.2,1.500,.5,1) backwards}
 .gy-btn:active{transform:translateY(5px);box-shadow:0 0 0 3.500px #fff,0 3px 0 2px #7a1238}
 .gy-big{font-size:28px;min-height:68px;width:100%;max-width:330px}
@@ -40,7 +40,7 @@ const CSS = `
 .gy-way{min-height:60px;font-size:22px;border-radius:26px;padding:10px 18px}
 .gy-way small{font-size:14px;letter-spacing:0;text-shadow:none;color:#fff}
 .gy-way b{font-size:16px;color:#ffe23f;text-shadow:0 1px 0 #1c3b8c}
-.gy-day{flex-direction:column;gap:3px;min-height:62px;width:100%;max-width:340px;border-radius:24px;padding:8px 16px;background:rgba(43,20,84,.94);box-shadow:0 0 0 3.500px #ffd23f,0 6px 0 2px #1d0f45;text-shadow:none;font-size:18px;color:#ffe27a}
+.gy-day{flex-direction:column;align-items:flex-start;gap:2px;min-height:62px;width:100%;max-width:340px;border-radius:24px;padding:7px 16px;background:rgba(43,20,84,.94);box-shadow:0 0 0 3.500px #ffd23f,0 6px 0 2px #1d0f45;text-shadow:none;font-size:18px;color:#ffe27a}
 .gy-day:active{box-shadow:0 0 0 3.500px #fff,0 2px 0 2px #1d0f45}
 .gy-day span{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px}
 .gy-day small{font-size:14px;color:#fff;letter-spacing:0}
