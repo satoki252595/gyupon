@@ -68,6 +68,14 @@ export class Atlas implements SelfHealing {
     this.size = size;
   }
 
+  /** Pages painted on since the last call. */
+  private readonly wet = new Set<HTMLCanvasElement>();
+  fresh(): HTMLCanvasElement[] {
+    const out = [...this.wet];
+    this.wet.clear();
+    return out;
+  }
+
   keys(): string[] {
     return [...this.map.keys()];
   }
@@ -90,6 +98,7 @@ export class Atlas implements SelfHealing {
     const h = Math.min(this.size - 4, Math.ceil(b.h * scale) + 2);
     const p = this.room(w, h);
     const { g } = p;
+    this.wet.add(p.c);
     g.save();
     g.beginPath();
     g.rect(p.x, p.y, w, h);
@@ -119,6 +128,7 @@ export class Atlas implements SelfHealing {
   clear(): void {
     this.epoch++;
     this.map.clear();
+    this.wet.clear();
     for (const p of this.pages) p.c.width = p.c.height = 0;
     this.pages = [];
   }

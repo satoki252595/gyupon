@@ -19,11 +19,11 @@ const GRADS: Record<TextStyle, [string, string, string]> = {
 };
 const EM = 100;
 /** Sizes the letters are painted in, device px; at 136 just 25 of them fill a page. */
-const STEPS = [42, 66, 100, 136, 230];
+const STEPS = [42, 72, 100, 136, 230];
 /** A letter may be drawn this much larger than it was painted. The last step is for the logo. */
 const STRETCH = 0.87;
 const LAYERS = ['dark', 'key', 'face'] as const;
-const MAX_BYTES = 56e6;
+const MAX_BYTES = 84e6;
 /** Room each layer needs around the em box, which holds every letter: [sides, above, below]. */
 const ROOM = [[21, 14, 31], [13, 13, 16], [8, 8, 11]] as const;
 /** Small letters in quiet colours do without the light outline. */
