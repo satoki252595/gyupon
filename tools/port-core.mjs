@@ -1,6 +1,6 @@
 // Takes the rules over from the design folder, as a whole and never by hand:
 //   node tools/port-core.mjs [folder with core.mjs and bots.mjs]
-// writes src/sim/core.ts and src/sim/players.ts. Only imports, the type-check switch and the
+// writes src/sim/core.ts and src/sim/players.ts, and keeps an untouched copy in tests/design/. Only imports, the type-check switch and the
 // Node-only measuring runner at the end of bots.mjs change. src/sim/rules.ts gives them types;
 // tests/parity.test.ts proves that both sides play the same games.
 import crypto from "node:crypto";
@@ -26,4 +26,5 @@ bots = once(bots, "from './core.mjs'", "from './core.ts'");
 const cut = bots.indexOf("const isMain = ");
 if (cut < 0) throw new Error("bots.mjs has no measuring runner to cut off");
 fs.writeFileSync(path.join(to, "players.ts"), head("bots.mjs", hash(bots)) + bots.slice(0, cut));
+for (const f of ["core.mjs", "bots.mjs", "lazy.mjs"]) fs.copyFileSync(path.join(from, f), path.join(to, "../../tests/design", f));
 console.log("core.mjs", hash(core));

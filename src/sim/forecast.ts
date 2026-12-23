@@ -36,6 +36,8 @@ export interface Forecast {
 
 export const STEP = 6;
 
+interface Ball { c: number; x: number; y: number; dx: number; dy: number; left: number; r: number; gen: number; banks: number; banked: boolean; bounced: boolean; big: boolean; path: FlightPath | null }
+
 export function forecast(s: State, pv: Preview): Forecast | null {
   if (pv.kind !== 'shot' || !pv.odds || !pv.dirs) return null;
   const A = s.A;
@@ -45,88 +47,94 @@ export function forecast(s: State, pv: Preview): Forecast | null {
   let giantUp = !!s.giant;
   let bellUp = !!s.bell && s.bell.cool <= 0;
   const up = (k: number): void => void (out.mult = Math.min(T.multCap, out.mult * k));
-  const r = n >= T.bigN ? T.radiusBig : T.radius;
-  pv.odds.forEach((o, i) => {
+  const balls: Ball[] = pv.odds.map((o, i) => {
     const d = pv.dirs![i]!;
-    let { x, y } = o;
-    let { dx, dy } = d;
-    let left = rangeFor(n) * s.reach;
-    let banks = 0;
-    let banked = false;
-    let bounced = false;
-    const p: FlightPath = { c: o.c, pts: [[x, y]], walls: [], stopped: false, end: [x, y] };
-    while (left > 0 && !p.stopped) {
-      x += dx * STEP;
-      y += dy * STEP;
-      left -= STEP;
+    const path: FlightPath = { c: o.c, pts: [[o.x, o.y]], walls: [], stopped: false, end: [o.x, o.y] };
+    out.paths.push(path);
+    return { c: o.c, x: o.x, y: o.y, dx: d.dx, dy: d.dy, left: rangeFor(n) * s.reach, r: n >= T.bigN ? T.radiusBig : T.radius, gen: 0, banks: 0, banked: false, bounced: false, big: n >= T.bigN, path };
+  });
+  // friends that were caught fly too: they take others out of the way, but catch nobody
+  const join = (q: { id: number; x: number; y: number; c: number }, b: Ball, dx: number, dy: number): void => {
+    seen.add(q.id);
+    out.pops++;
+    out.pals++;
+    up(T.joinMul);
+    out.marks.push({ what: 'pal', id: q.id, x: q.x, y: q.y, r: R, mult: out.mult });
+    const m = Math.hypot(dx, dy) || 1;
+    balls.push({ c: q.c, x: q.x, y: q.y, dx: dx / m, dy: dy / m, left: Math.max(T.recruitMin!, b.left * T.recruitKeep!), r: 15, gen: b.gen + 1, banks: 9, banked: false, bounced: false, big: false, path: null });
+  };
+  for (let live = true; live; ) {
+    live = false;
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i]!;
+      if (b.left <= 0) continue;
+      live = true;
+      b.x += b.dx * STEP;
+      b.y += b.dy * STEP;
+      b.left -= STEP;
       let hit = false;
-      if (x < A.x0 + r) { x = A.x0 + r; dx = Math.abs(dx); hit = true; }
-      if (x > A.x1 - r) { x = A.x1 - r; dx = -Math.abs(dx); hit = true; }
-      if (y < A.y0 + r) { y = A.y0 + r; dy = Math.abs(dy); hit = true; }
-      if (y > A.y1 - r) { y = A.y1 - r; dy = -Math.abs(dy); hit = true; }
+      if (b.x < A.x0 + b.r) { b.x = A.x0 + b.r; b.dx = Math.abs(b.dx); hit = true; }
+      if (b.x > A.x1 - b.r) { b.x = A.x1 - b.r; b.dx = -Math.abs(b.dx); hit = true; }
+      if (b.y < A.y0 + b.r) { b.y = A.y0 + b.r; b.dy = Math.abs(b.dy); hit = true; }
+      if (b.y > A.y1 - b.r) { b.y = A.y1 - b.r; b.dy = -Math.abs(b.dy); hit = true; }
       if (hit) {
-        bounced = true;
-        p.walls.push([x, y]);
-        if (banks < T.bankMax) { banks++; banked = true; }
+        b.bounced = true;
+        b.path?.walls.push([b.x, b.y]);
+        if (b.gen === 0 && b.banks < T.bankMax) { b.banks++; b.banked = true; }
       }
-      p.pts.push([x, y]);
-      for (const w of s.walkers) {
-        if (seen.has(w.id) || (w.x - x) ** 2 + (w.y - y) ** 2 >= (r + R) ** 2) continue;
-        seen.add(w.id);
-        if (w.c !== o.c) {
+      b.path?.pts.push([b.x, b.y]);
+      for (let k = s.walkers.length - 1; k >= 0; k--) {
+        const w = s.walkers[k]!;
+        const dx = w.x - b.x, dy = w.y - b.y;
+        if (seen.has(w.id) || dx * dx + dy * dy > (b.r + R) ** 2) continue;
+        const same = w.c === b.c, room = out.pals < T.maxRecruits;
+        if (same && b.banked && room) { b.banked = false; up(T.bankMul); }
+        if (same && w.bunch) {
+          const gang = s.walkers.filter((q) => q.bunch === w.bunch && !seen.has(q.id));
+          gang.forEach((q, g) => {
+            const q0 = Math.atan2(b.dy, b.dx) + (g - (gang.length - 1) / 2) * 0.55;
+            if (out.pals < T.maxRecruits) join(q, b, Math.cos(q0), Math.sin(q0));
+            else { seen.add(q.id); out.pops++; }
+          });
+        } else if (same && b.gen < T.genMax! && room) {
+          const m = Math.hypot(dx, dy) || 1;
+          join(w, b, dx / m + b.dx * 0.9, dy / m + b.dy * 0.9);
+        } else {
+          seen.add(w.id);
           out.pops++;
-          out.marks.push({ what: 'pop', id: w.id, x: w.x, y: w.y, r: R, mult: out.mult });
-          continue;
-        }
-        const gang = w.bunch ? s.walkers.filter((q) => q.bunch === w.bunch) : [w];
-        for (const q of gang) {
-          seen.add(q.id);
-          out.pops++;
-          if (out.pals >= T.maxRecruits) {
-            out.marks.push({ what: 'pop', id: q.id, x: q.x, y: q.y, r: R, mult: out.mult });
-            continue;
-          }
-          if (banked) { banked = false; up(T.bankMul); }
-          out.pals++;
-          up(T.joinMul);
-          out.marks.push({ what: 'pal', id: q.id, x: q.x, y: q.y, r: R, mult: out.mult });
+          if (b.path) out.marks.push({ what: 'pop', id: w.id, x: w.x, y: w.y, r: R, mult: out.mult });
         }
       }
+      if (!b.big)
+        for (const t of s.thorns) {
+          if (Math.hypot(t.x - b.x, t.y - b.y) >= b.r + 9) continue;
+          b.left = 0;
+          if (b.path) { b.path.stopped = true; out.marks.push({ what: 'thorn', id: t.id, x: t.x, y: t.y, r: 14, mult: out.mult }); }
+        }
       const g = s.giant;
-      if (g && giantUp && Math.hypot(g.x - x, g.y - y) < r + g.r) {
-        giantUp = false;
-        if (g.c === o.c || (g.hits >= 2 && !s.cfg.strictGiant)) {
+      if (g && giantUp && b.left > 0 && Math.hypot(g.x - b.x, g.y - b.y) < b.r + g.r) {
+        if (g.c === b.c || (g.hits >= 2 && !s.cfg.strictGiant)) {
+          giantUp = false;
           up(4);
           out.giant = true;
-          out.bankedGiant = bounced;
+          out.bankedGiant = b.bounced;
           out.marks.push({ what: 'giant', id: -1, x: g.x, y: g.y, r: g.r, mult: out.mult });
         } else {
           // the wrong giant: the flyer bounces off
-          const nx = x - g.x;
-          const ny = y - g.y;
-          const m = Math.hypot(nx, ny) || 1;
-          const dot = (dx * nx + dy * ny) / m;
-          if (dot < 0) { dx -= (2 * dot * nx) / m; dy -= (2 * dot * ny) / m; }
-          out.marks.push({ what: 'wall-giant', id: -1, x: g.x, y: g.y, r: g.r, mult: out.mult });
+          const nx = b.x - g.x, ny = b.y - g.y, m = Math.hypot(nx, ny) || 1, dot = (b.dx * nx + b.dy * ny) / m;
+          if (dot < 0) { b.dx -= (2 * dot * nx) / m; b.dy -= (2 * dot * ny) / m; }
+          if (b.path) out.marks.push({ what: 'wall-giant', id: -1, x: g.x, y: g.y, r: g.r, mult: out.mult });
         }
       }
-      const b = s.bell;
-      if (b && bellUp && (!s.cfg.strictBell || o.c === b.c) && Math.hypot(b.x - x, b.y - y) < r + b.r) {
+      const bell = s.bell;
+      if (bell && bellUp && b.left > 0 && (!s.cfg.strictBell || b.c === bell.c) && Math.hypot(bell.x - b.x, bell.y - b.y) < b.r + bell.r) {
         bellUp = false;
         up(2);
-        out.marks.push({ what: 'bell', id: -1, x: b.x, y: b.y, r: b.r, mult: out.mult });
+        out.marks.push({ what: 'bell', id: -1, x: bell.x, y: bell.y, r: bell.r, mult: out.mult });
       }
-      if (n < T.bigN) {
-        for (const t of s.thorns) {
-          if (Math.hypot(t.x - x, t.y - y) >= r + 9) continue;
-          p.stopped = true;
-          out.marks.push({ what: 'thorn', id: t.id, x: t.x, y: t.y, r: 14, mult: out.mult });
-        }
-      }
+      if (b.path) b.path.end = [b.x, b.y];
     }
-    p.end = [x, y];
-    out.paths.push(p);
-  });
+  }
   return out;
 }
 
