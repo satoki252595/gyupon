@@ -55,4 +55,7 @@ All numbers are in `T` at the top of `tests/design/core.mjs`.
 - The last loop is worth 3 + (points of all shots / 390) ^ 0.75. On a stage it brings at most about as
   much as the stage did.
 
+In the very first festival of a save (`fresh`) the giant waits until the first まつり is over, and two events are at least 9 s apart.
+A card explains a thing once: it counts as told after a second on the screen, and two cards are at least 5 s apart (`src/game/cards.ts`).
+
 The bot `slow` is a first-timer with measured habits; its gates are in `tools/bots/gates.json`.

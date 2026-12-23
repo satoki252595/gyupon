@@ -145,6 +145,21 @@ export const scenes = [
   ...['n1_1', 'n1_6', 'n1_8', 'n2_1', 'n2_2', 'n2_8', 'n3_1', 'n3_8'].map((m) => ({ label: `q-card-${m}`, data: taught, seed: 5, stage: 5 + NIGHTS.indexOf(m), setup: (p) => step(p, 150) })),
   { label: 'q-help', data: { ...taught, stages: { n1_1: { stars: 0, best: 0, met: true, lost: 2 } } }, seed: 5, stage: 5, setup: (p) => step(p, 140) },
   { label: 'q-paid', data: taught, seed: 5, stage: 0, setup: async (p) => { await strict(p); await draw(p, 'best'); await up(p); await p.evaluate(() => { const d = window.__dbg; for (let i = 0; i < 200 && !d.state().paying; i++) d.step(1); d.step(12); }); } },
+  { label: 'q-practice3', stage: 4, setup: async (p) => {
+    // two lessons done with a square around the first friends, then the third: the hit and its ×N stand clear of the card
+    await p.evaluate(() => {
+      const g = window.__dbg;
+      for (const [i, n] of [4, 3, 3].entries()) {
+        for (let k = 0; k < 900 && !(g.raw().lesson === i && !(g.raw().tutWait > 0) && !g.raw().flyers.length); k++) g.step(1);
+        g.step(20);
+        const m = g.raw().walkers.slice(0, n), xs = m.map((w) => w.x), ys = m.map((w) => w.y), x0 = Math.min(...xs) - 24, x1 = Math.max(...xs) + 24, y0 = Math.min(...ys) - 24, y1 = Math.max(...ys) + 24;
+        g.act({ type: 'down', x: x1, y: y1 });
+        for (const [x, y] of [[x0, y1], [x0, y0], [x1, y0], [x1, y1]]) { g.act({ type: 'move', x, y }); g.step(4); }
+        g.act({ type: 'up' });
+      }
+      g.step(18);
+    });
+  } },
   { label: 'q-lamps3', data: taught, seed: 5, stage: 0, setup: async (p) => { await step(p, 30); await p.evaluate(() => window.__dbg.poke({ fevers: 0, lamps: 2, streak: 1, finaleMult: 227 })); await step(p, 40); } },
   { label: 'q-lamps4', data: taught, seed: 5, stage: 0, setup: async (p) => { await step(p, 30); await p.evaluate(() => window.__dbg.poke({ fevers: 1, lamps: 3, streak: 2, finaleMult: 227 })); await step(p, 40); } },
   { label: 'q-lamps8', data: taught, seed: 5, stage: 0, setup: async (p) => { await step(p, 30); await p.evaluate(() => window.__dbg.poke({ fevers: 2, lamps: 5, streak: 2, finaleMult: 227 })); await step(p, 40); } },

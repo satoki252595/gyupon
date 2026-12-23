@@ -87,30 +87,34 @@ test('a failed loop says why, with one card at a time', async ({ page }) => {
   }
 });
 
-test('over two festivals of a new save every card shows at most once, and each run has its fever', async ({ page }) => {
+test('over two festivals of a new save no card comes again once it was read, cards keep their distance, and each run has its fever', async ({ page }) => {
   await seen(page, { taught: true });
   await open(page);
   await startGame(page);
-  const { cards, fevers } = await page.evaluate(() => {
+  const { cards, gaps, fevers } = await page.evaluate(() => {
     const g = window.__dbg as unknown as Dbg & { freeze(x: boolean): void; start(a: number, b: number): void; step(n: number): void; state(): { screen: string; card: boolean; saying: string; fevers: number } };
-    const cards: string[] = [], fevers: number[] = [];
+    const cards: string[] = [], gaps: number[] = [], fevers: number[] = [];
     g.freeze(true);
     for (const seed of [11, 12]) {
       g.start(seed, 0); g.bot('human');
-      let was = '', most = 0;
+      let was = '', most = 0, up = 0, off = Infinity;
       for (let i = 0; i < 6000 && g.state().screen !== 'result'; i += 6) {
         g.step(6);
         const s = g.state(), now = s.card ? s.saying : '';
-        if (now && now !== was) cards.push(now);
+        // on the screen for a second: read
+        if (now && now !== was) { gaps.push(off); up = 0; }
+        if (now && (up += 6) === 66) cards.push(now);
+        off = now ? 0 : off + 6;
         was = now;
         most = Math.max(most, s.fevers);
       }
       fevers.push(most);
     }
-    return { cards, fevers };
+    return { cards, gaps, fevers };
   });
   expect(cards.length).toBeGreaterThan(2);
   expect(new Set(cards).size).toBe(cards.length);
+  for (const n of gaps) expect(n).toBeGreaterThanOrEqual(5 * 60 - 12);
   for (const n of fevers) expect(n).toBeGreaterThanOrEqual(1);
 });
 

@@ -521,7 +521,7 @@ export class Play {
         host.sound('streak', { step: Math.min(8, Math.round((e.n / e.need) * 8)) });
         // one more shot, by lanterns or by four good shots in a row
         if (e.n === e.need - 1 || (s.fevers > 0 && s.streak === T.feverStreak - 1)) this.say({ ...words.SHOUTS.lamp2, prio: s.fevers ? 2 : 3, life: 1.1 });
-        else if (e.n === 1 && !host.told().lamp) this.say({ ...words.SHOUTS.lamp1, prio: 3, life: 1.6, onRead: () => host.onTold('lamp') });
+        else if (e.n === 1 && !s.fevers && !host.told().lamp) this.say({ ...words.SHOUTS.lamp1, prio: 3, life: 1.6, onRead: () => host.onTold('lamp') });
         break;
       case 'streakEnd': this.hud.beat('streak'); break;
       case 'refund': this.hud.refund(); break;
