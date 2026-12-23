@@ -34,7 +34,18 @@ const bot = (p, name, n, until) =>
 /** No help for beginners any more. */
 const strict = (p) => p.evaluate(() => { const d = window.__dbg; d.step(60); d.poke({ first: false, good: 3 }); });
 
-const taught = { taught: true, good: 5, runs: 1 };
+/** Play until the strip introduces `part`, then `n` ticks more. */
+const meet = (p, part, n) =>
+  p.evaluate(([part, n]) => {
+    const d = window.__dbg;
+    d.bot('human');
+    for (let i = 0; i < 4000 && d.state().hello !== part; i++) d.step(1);
+    d.bot();
+    d.step(n);
+  }, [part, n]);
+
+const taught = { taught: true, good: 5, runs: 1, seen: { rope: true, streak: true, store: true, fever: true } };
+const novice = { taught: true };
 export const scenes = [
   { label: '01-title', play: false },
   { label: '02-lesson1', stage: 4, setup: async (p) => { await step(p, 110); } },
@@ -60,4 +71,9 @@ export const scenes = [
   { label: '22-stage-win', data: taught, seed: 3, stage: 1, setup: async (p) => { await bot(p, 'planner', 7000, 's.phase === "over"'); await step(p, 110); } },
   { label: '23-stage-lost', data: taught, seed: 3, stage: 2, setup: async (p) => { await bot(p, 'random', 7000, 's.phase === "over"'); await step(p, 110); } },
   { label: '24-paused', data: taught, seed: 11, stage: 0, setup: async (p) => { await step(p, 200); await p.evaluate(() => window.__dbg.freeze(false)); await p.locator('.gs-hud .gs-btn').nth(1).tap(); } },
+  { label: '25-meet-streak', data: novice, seed: 5, stage: 0, setup: (p) => meet(p, 'streak', 50) },
+  { label: '26-meet-lantern', data: novice, seed: 5, stage: 0, setup: (p) => meet(p, 'store', 24) },
+  { label: '27-meet-ropes', data: novice, seed: 5, stage: 0, setup: (p) => meet(p, 'rope', 45) },
+  { label: '28-help-again', data: taught, seed: 6, stage: 0, setup: async (p) => { await strict(p); for (let i = 0; i < 2; i++) { await draw(p, 'tie'); await up(p); await step(p, 60); } await step(p, 130); } },
+  { label: '29-lantern-late', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.t > 58 && !s.flyers.length'); await step(p, 20); } },
 ];

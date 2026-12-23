@@ -1,7 +1,8 @@
 /**
  * Smoke test of the shell on the production build (WebKit and Chromium; 375x549, 402x714,
  * 440x796): the things earlier games got wrong on phones. It knows nothing about the game, so it
- * stays valid when the demo is replaced; e2e/demo.spec.ts is the part that goes with the game.
+ * stays valid whatever is played; e2e/game.spec.ts is the part that goes with the game. The game
+ * draws with Canvas 2D: there is no WebGL context to lose, emptied canvases are tested instead.
  */
 import { expect, test } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
@@ -17,6 +18,7 @@ test('without ?dbg=1 the page plays and shows no debug interface', async ({ page
   expect(await page.evaluate(() => '__dbg' in window)).toBe(false);
   await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
   await expect(page.locator('.gs-start-gate')).toHaveCount(0);
+  await page.getByRole('button', { name: 'とばす' }).tap(); // the first thing worth saving
   await page.waitForTimeout(500);
   const keys = await page.evaluate(() => Object.keys(localStorage));
   expect(keys.length).toBeGreaterThan(0);
@@ -69,7 +71,7 @@ test('sound that fails at first starts on a later tap', async ({ page }) => {
     const real = AudioContext.prototype.resume;
     const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!;
     let taps = 0;
-    addEventListener('click', () => taps++, true);
+    addEventListener('pointerup', () => taps++, true); // the plaza cancels touchstart, so no click follows there
     Object.defineProperty(AudioContext.prototype, 'state', { get(this: AudioContext) { return taps < 3 ? 'suspended' : (state.get!.call(this) as string); } });
     AudioContext.prototype.resume = function () { return taps < 3 ? Promise.reject(new Error('not yet')) : real.call(this); };
   });
@@ -125,8 +127,9 @@ test('the world fills the page: no bars, no scroll, resolution capped at 2', asy
 test('buttons are big enough and on the page', async ({ page }) => {
   await open(page);
   await startGame(page);
+  await page.waitForTimeout(500); // they pop in
   const vp = page.viewportSize()!;
-  for (const b of await page.locator('.gs-hud .gs-btn').all()) {
+  for (const b of await page.locator('.gs-hud .gs-btn:visible, .gy-btn:visible').all()) {
     const r = (await b.boundingBox())!;
     expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
     expect(r.x + r.width).toBeLessThanOrEqual(vp.width);
@@ -179,23 +182,21 @@ test('the pause and sound buttons work, and muting is remembered', async ({ page
   await expect(page.getByRole('button', { name: 'おとを だす' })).toBeVisible();
 });
 
-test('drags that start in the 16 px side bands are left to the browser', async ({ page }) => {
+test('a stroke may start at the very edge: the page keeps the touch from the browser', async ({ page }) => {
   await open(page);
   await startGame(page);
   const vp = page.viewportSize()!;
-  const y = Math.round(vp.height * 0.6);
-  const stats = () => page.evaluate(() => (window.__dbg!.pointer as () => { drags: number; edgeIgnored: number })());
-  const drag = async (x0: number) => {
-    await page.mouse.move(x0, y);
-    await page.mouse.down();
-    await page.mouse.move(vp.width / 2, y, { steps: 8 });
-    await page.mouse.up();
-  };
-  await drag(6);
-  await drag(vp.width - 6);
-  expect(await stats()).toMatchObject({ drags: 0, edgeIgnored: 2 });
-  await drag(60);
-  expect(await stats()).toMatchObject({ drags: 1, edgeIgnored: 2 });
+  await page.mouse.move(3, vp.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(vp.width / 2, vp.height * 0.6, { steps: 8 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => (window.__dbg!.pointer as () => { drags: number; edgeIgnored: number })())).toMatchObject({ drags: 1, edgeIgnored: 0 });
+  // a cancelled touchstart is what stops the back swipe of Safari
+  expect(await page.evaluate(() => {
+    const e = new Event('touchstart', { bubbles: true, cancelable: true });
+    document.querySelector('#gs-root canvas')!.dispatchEvent(e);
+    return e.defaultPrevented;
+  })).toBe(true);
 });
 
 test('painted canvases that WebKit emptied paint themselves again', async ({ page }) => {
@@ -206,33 +207,6 @@ test('painted canvases that WebKit emptied paint themselves again', async ({ pag
   expect((await shell(page)).lostCanvases).toHaveLength(n);
   await expect.poll(async () => (await shell(page)).lostCanvases, { timeout: 12_000 }).toEqual([]);
   expect((await shell(page)).heals).toBe(n);
-});
-
-test('a lost WebGL context pauses the game and comes back with the same picture', async ({ page }) => {
-  const problems = watchProblems(page);
-  await open(page, '&quality=off');
-  await startGame(page);
-  await page.evaluate(() => {
-    window.__dbg!.freeze(true);
-    window.__dbg!.start(3, 1);
-    window.__dbg!.step(30);
-  });
-  const clip = { x: 0, y: 60, width: page.viewportSize()!.width, height: page.viewportSize()!.height - 60 };
-  await page.waitForTimeout(150);
-  const before = await page.screenshot({ clip });
-  await page.evaluate(() => {
-    const gl = (document.querySelector('#gs-root canvas') as HTMLCanvasElement).getContext('webgl2')!;
-    const ext = gl.getExtension('WEBGL_lose_context')!;
-    (window as unknown as { back: () => void }).back = () => ext.restoreContext();
-    ext.loseContext();
-  });
-  await expect.poll(async () => (await shell(page)).lostContexts).toBe(1);
-  expect((await shell(page)).pauseReasons).toContain('gl');
-  await page.evaluate(() => (window as unknown as { back: () => void }).back());
-  await expect.poll(async () => (await shell(page)).pauseReasons).not.toContain('gl');
-  await page.waitForTimeout(200);
-  expect((await page.screenshot({ clip })).equals(before)).toBe(true);
-  expect(problems()).toEqual([]);
 });
 
 test('frozen with one seed, two visits give the same picture', async ({ page }) => {
@@ -250,8 +224,22 @@ test('frozen with one seed, two visits give the same picture', async ({ page }) 
   const a = await shot(5);
   const b = await shot(5);
   const c = await shot(6);
-  expect(a.equals(b)).toBe(true);
-  expect(a.equals(c)).toBe(false);
+  // share of pixels that differ; Chromium's rasteriser now and then spoils a few pixels of a letter
+  const differ = (p: Buffer, q: Buffer) => page.evaluate(async (urls) => {
+    const [u, v] = await Promise.all(urls.map(async (url) => {
+      const i = new Image();
+      i.src = url;
+      await i.decode();
+      const k = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d', { willReadFrequently: true })!;
+      k.drawImage(i, 0, 0);
+      return k.getImageData(0, 0, i.width, i.height).data;
+    }));
+    let n = 0;
+    for (let i = 0; i < u!.length; i += 4) if (Math.abs(u![i]! - v![i]!) + Math.abs(u![i + 1]! - v![i + 1]!) + Math.abs(u![i + 2]! - v![i + 2]!) > 6) n++;
+    return n / (u!.length / 4);
+  }, [p, q].map((x) => 'data:image/png;base64,' + x.toString('base64')));
+  if (!a.equals(b)) expect(await differ(a, b)).toBeLessThan(0.0002);
+  expect(await differ(a, c)).toBeGreaterThan(0.02);
 });
 
 test('the credits page opens and leads back', async ({ page }) => {

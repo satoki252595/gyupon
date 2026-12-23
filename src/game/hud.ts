@@ -1,7 +1,10 @@
 /**
- * hud: the strip above the plaza (y 0..98 of the world). Score, time, ropes, the lights that lead
- * to the fever, and the lantern that stores the power of the last loop.
+ * hud: the strip above the plaza (y 0..98 of the world). Score and time, and the lantern that
+ * stores the power of the last loop: it swells and glows all game long. Ropes, the streak and the
+ * stored power are strangers at first: each comes in when it matters for the first time, one at a
+ * time, with one line of words. Later they show only while they have something to say.
  */
+import { sunburst } from '../art/effects';
 import { goalLeft, LESSONS, T, type State } from '../sim/rules';
 import { W, type Art } from './view';
 
@@ -9,7 +12,20 @@ type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 export const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
 
+export type Part = 'rope' | 'streak' | 'store' | 'fever';
+export type Seen = Partial<Record<Part, boolean>>;
 type BeatName = 'streak' | 'rope' | 'store' | 'score';
+interface Mote { x: number; y: number; bx: number; by: number; t: number; life: number; coil: boolean }
+
+/** One line under a newcomer, and where its bubble points. */
+const HELLO: Record<'rope' | 'streak' | 'store', { str: string; x: number }> = {
+  rope: { str: 'なわは すこしで もどるよ', x: 298 },
+  streak: { str: 'つづけると てんすう アップ！', x: 60 },
+  store: { str: 'さいごの ぎゅーの ちから！', x: 196 },
+};
+const HELLO_TIME = 2.6;
+const HOME = { x: 196, y: 47 };
+const ease = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * (2 - v); };
 
 export class HudState {
   /** The score on screen runs after the real one. */
@@ -17,11 +33,27 @@ export class HudState {
   /** Where the bell flew off, and when. */
   bellFrom: [number, number, number] | null = null;
   private readonly beats: Record<BeatName, number> = { streak: 0, rope: 0, store: 0, score: 0 };
-  /** The lantern: in the strip, or in the middle for the last loop. */
-  lantern = { x: 32, y: 71, k: 0.6, burst: -1 };
+  /** 0 hidden .. 1 there. */
+  readonly there: Record<'rope' | 'streak' | 'store', number> = { rope: 0, streak: 0, store: 0 };
+  lantern = { x: HOME.x, y: HOME.y, k: 0.7, burst: -1 };
   private stage: 'strip' | 'centre' | 'gone' = 'strip';
   gain = { n: 0, t: 9 };
-  private mult = 0;
+  motes: Mote[] = [];
+  hello: { part: 'rope' | 'streak' | 'store'; t: number } | null = null;
+  private waiting: { part: 'rope' | 'streak' | 'store'; go: () => void }[] = [];
+  /** Gained, but the light has not arrived yet. */
+  private held = 0;
+  private mult = 3;
+  private ropeT = 9;
+  private readonly seen: Seen;
+  private readonly onSeen: (p: Part) => void;
+  /** The light has reached the lantern. */
+  onStored: () => void = () => undefined;
+
+  constructor(seen: Seen, onSeen: (p: Part) => void) {
+    this.seen = seen;
+    this.onSeen = onSeen;
+  }
 
   reset(s: State): void {
     this.shown = s.score;
@@ -34,12 +66,54 @@ export class HudState {
   of(n: BeatName): number {
     return this.beats[n];
   }
-  store(gain: number): void {
-    this.beat('store');
-    this.gain = { n: gain, t: 0 };
+  knows(p: Part): boolean {
+    return !!this.seen[p];
+  }
+  meet(p: Part): void {
+    if (!this.seen[p]) this.onSeen(p);
+  }
+  /** Newcomers queue up; everybody else just does what they came for. */
+  private bring(part: 'rope' | 'streak' | 'store', go: () => void): void {
+    const q = this.waiting.find((w) => w.part === part);
+    if (q) { const was = q.go; q.go = part === 'store' ? () => { was(); go(); } : go; } else if (this.seen[part]) go();
+    else this.waiting.push({ part, go });
+  }
+
+  /** A good shot in a row. */
+  streak(n: number): void {
+    if (n >= 2 || this.seen.streak) this.bring('streak', () => this.beat('streak'));
+  }
+  /** A cord was used at x, y. */
+  rope(x: number, y: number): void {
+    const fresh = !this.seen.rope;
+    this.bring('rope', () => {
+      this.ropeT = 0;
+      if (fresh) this.motes.push({ x, y, bx: 340, by: y * 0.5, t: 0, life: 0.6, coil: true });
+    });
+  }
+  refund(): void {
+    this.ropeT = 0;
+    this.beat('rope');
+  }
+  /** The light of a great shot leaves x, y for the lantern. */
+  store(gain: number, x: number, y: number): void {
+    this.held += gain;
+    this.bring('store', () => {
+      const n = Math.min(14, 5 + gain);
+      for (let i = 0; i < n; i++) {
+        const side = i % 2 ? 1 : -1, q = i / n;
+        this.motes.push({ x: x + side * q * 26, y: y + Math.sin(i * 2.4) * 18, bx: (x + HOME.x) / 2 + side * (40 + q * 90), by: (y + HOME.y) / 2 - 30 * q, t: -i * 0.022, life: 0.62, coil: false });
+      }
+      this.gain = { n: this.held, t: -0.62 };
+    });
   }
   finale(): void {
     this.stage = 'centre';
+    this.there.store = 1;
+    this.held = 0;
+    this.motes = [];
+    this.waiting = [];
+    this.hello = null;
     this.beat('store');
   }
   fire(): void {
@@ -49,17 +123,45 @@ export class HudState {
   get multShown(): number {
     return Math.round(this.mult);
   }
+  /** How full the lantern is, 0..1. */
+  get full(): number {
+    return Math.max(0, Math.min(1, Math.log(Math.max(3, this.mult) / 3) / Math.log(T.multCap / 3)));
+  }
 
-  update(s: State, dt: number): void {
+  /** `talk`: a card is on screen, newcomers wait. */
+  update(s: State, dt: number, talk = false): void {
     const gap = s.score - this.shown;
     if (gap > 0) {
       this.shown = gap < 2 ? s.score : this.shown + gap * (1 - Math.pow(0.0015, dt));
       this.beats.score = Math.min(1, this.beats.score + dt * 6);
     }
-    this.mult += (s.finaleMult - this.mult) * (1 - Math.pow(0.002, dt));
+    // the light arrives
+    if (this.held && this.gain.t < 0 && this.gain.t + dt >= 0) { this.held = 0; this.beat('store'); this.onStored(); }
     this.gain.t += dt;
+    this.mult += (s.finaleMult - this.held - this.mult) * (1 - Math.pow(0.002, dt));
+    for (const m of this.motes) m.t += dt;
+    if (this.motes.length) this.motes = this.motes.filter((m) => m.t < m.life);
     for (const k of Object.keys(this.beats) as BeatName[]) this.beats[k] *= Math.pow(0.02, dt);
-    const to = this.stage === 'strip' ? [32, 71, 0.6] : this.stage === 'centre' ? [W / 2 - 46, 58, 1.35] : [W / 2, 150, 1.7];
+
+    // who is on the strip
+    if (this.hello && (this.hello.t += dt) > HELLO_TIME) this.hello = null;
+    if (!this.hello && !talk && this.waiting.length && s.phase === 'play') {
+      const w = this.waiting.shift()!;
+      this.hello = { part: w.part, t: 0 };
+      this.meet(w.part);
+      w.go();
+    }
+    this.ropeT = s.ropes < T.charges ? 0 : this.ropeT + dt;
+    const greet = this.hello?.part;
+    const want = {
+      rope: !!this.seen.rope && (greet === 'rope' || this.ropeT < 0.9),
+      streak: !!this.seen.streak && (greet === 'streak' || s.streak > 0 || s.fever > 0),
+      store: this.stage !== 'strip' || (s.mode === 'run' && !!this.seen.store),
+    };
+    for (const k of ['rope', 'streak', 'store'] as const) this.there[k] = Math.max(0, Math.min(1, this.there[k] + (want[k] ? dt * 4.5 : -dt * 4)));
+
+    const full = this.full;
+    const to = this.stage === 'strip' ? [HOME.x, HOME.y, 0.86 + full * 0.84] : [W / 2, 56, 1.5 + full * 0.4];
     const e = 1 - Math.pow(0.004, dt);
     this.lantern.x += (to[0]! - this.lantern.x) * e;
     this.lantern.y += (to[1]! - this.lantern.y) * e;
@@ -72,27 +174,42 @@ function pill(ctx: Ctx, x: number, y: number, w: number, h: number, col = 'rgba(
   ctx.fillStyle = col;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
 }
+/** Scale around a point: things on the strip pop in and out. */
+function popped(ctx: Ctx, x: number, y: number, u: number, f: () => void): void {
+  if (u <= 0.02) return;
+  const k = ease(u) + Math.sin(Math.min(1, u) * Math.PI) * 0.35;
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y);
+  f();
+  ctx.restore();
+}
 
-export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, _d: number): void {
+export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: number): void {
   if (s.mode === 'tut') return drawLesson(ctx, a, s, t);
   const { text, guests, cast } = a;
   const fin = s.phase !== 'play';
   const run = s.mode === 'run';
   if (!fin) {
-    text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + Math.min(0.16, h.of('score') * 0.16)), { style: 'white', align: 'left', maxW: 220 });
+    text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + Math.min(0.16, h.of('score') * 0.16)), { style: 'white', align: 'left', maxW: run ? 142 : 220 });
 
     if (run) {
-      pill(ctx, 14, 57, 104, 29);
-      for (let i = 0; i < T.feverStreak; i++) light(ctx, a, 137 + i * 22, 71, i < Math.min(T.feverStreak, s.streak), t, i === s.streak - 1 ? h.of('streak') : 0, s.fever > 0);
-      if (s.streak > 0) text.draw(ctx, '×' + (1 + s.streak), 239, 72, 21 * (1 + h.of('streak') * 0.3), { style: 'pink' });
-      for (let i = 0; i < T.charges; i++) {
-        const x = 286 + i * 32, on = i < s.ropes;
-        guests.draw(ctx, on ? 'coil' : 'coil-off', x, 72, 0.6 * (1 + (on ? h.of('rope') * 0.3 : 0)));
-        if (i === s.ropes) {
-          const u = s.ropeT / (s.fever > 0 ? T.feverCharge : T.chargeTime);
-          ctx.strokeStyle = '#8ee8ff'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, 72, 10, -1.57, -1.57 + TAU * Math.min(1, u)); ctx.stroke();
+      const festival = h.knows('fever');
+      popped(ctx, 60, 71, h.there.streak, () => {
+        const k = Math.max(1, s.streak);
+        text.draw(ctx, '×' + (1 + s.streak), festival ? 126 : 36, 72, 24 * (1 + h.of('streak') * 0.35), { style: 'pink', maxW: 40 });
+        if (festival) for (let i = 0; i < T.feverStreak; i++) light(ctx, a, 25 + i * 22, 71, i < Math.min(T.feverStreak, s.streak), t, i === k - 1 ? h.of('streak') : 0, s.fever > 0);
+        else text.draw(ctx, 'いきおい', 92, 72, 16, { style: 'white', maxW: 76 });
+      });
+      popped(ctx, 298, 72, h.there.rope, () => {
+        for (let i = 0; i < T.charges; i++) {
+          const x = 264 + i * 34, on = i < s.ropes;
+          guests.draw(ctx, on ? 'coil' : 'coil-off', x, 72, 0.6 * (1 + (on ? h.of('rope') * 0.3 : 0)));
+          if (i === s.ropes) {
+            const u = s.ropeT / (s.fever > 0 ? T.feverCharge : T.chargeTime);
+            ctx.strokeStyle = '#8ee8ff'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, 72, 10, -1.57, -1.57 + TAU * Math.min(1, u)); ctx.stroke();
+          }
         }
-      }
+      });
     } else {
       // the goal: things to fill, one by one
       const g = s.cfg.goal!, done = g.n - goalLeft(s);
@@ -119,21 +236,89 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, _d: 
     const u = hot ? s.fever / T.feverTime : left / s.cfg.time;
     if (u > 0.01) pill(ctx, 14, 91, Math.max(7, 347 * u), 7, hot ? '#ff6fc0' : left < 10 ? (Math.sin(t * 12) > 0 ? '#ff5a6a' : '#ffb0b0') : '#8ee8ff');
   } else if (s.phase === 'finale' && !s.finaleShot) {
-    pill(ctx, 60, 91, 255, 7, 'rgba(16,8,44,.7)');
-    pill(ctx, 60, 91, Math.max(7, 255 * Math.max(0, 1 - s.finaleT / T.finaleWait)), 7, '#ffe23f');
+    pill(ctx, 60, 98, 255, 7, 'rgba(16,8,44,.7)');
+    pill(ctx, 60, 98, Math.max(7, 255 * Math.max(0, 1 - s.finaleT / T.finaleWait)), 7, '#ffe23f');
   }
+  if (run || fin) drawLantern(ctx, a, s, h, t);
+  drawMotes(ctx, a, h, d);
+  if (h.hello && !fin) hello(ctx, a, h.hello.part, h.hello.t + d);
+}
 
-  if (run || fin) {
-    const l = h.lantern, b = h.of('store');
-    if (l.burst < 0) {
-      guests.draw(ctx, 'power', l.x, l.y, l.k * (1 + b * 0.25), Math.sin(t * 2.4) * 0.1);
-      text.draw(ctx, '×' + h.multShown, l.x + 35 * l.k + (fin ? 46 : 26), l.y + 1, 36 * l.k * (1 + b * 0.25), { style: h.multShown >= 32 ? 'pink' : 'gold', maxW: fin ? 120 : 62 });
-      if (!fin && h.gain.t < 0.9) { ctx.globalAlpha = Math.min(1, (0.9 - h.gain.t) * 4); text.draw(ctx, '+' + h.gain.n, 78, 104 + h.gain.t * 6, 20, { style: 'gold' }); ctx.globalAlpha = 1; }
-    } else if (s.phase === 'finale') {
-      const e = Math.min(1, l.burst / 0.2);
-      text.draw(ctx, '×' + s.finaleMult, W / 2, 60, 62 * (1 + (1 - e) * 1.2), { style: 'pink', t, wave: 3, maxW: 300 });
+/** The star of the run: it hangs in the middle, swells and brightens with every great shot. */
+function drawLantern(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
+  const { text, guests, fx } = a;
+  const l = h.lantern, b = h.of('store'), full = h.full, fin = s.phase === 'finale';
+  if (l.burst < 0) popped(ctx, l.x, l.y, h.there.store, () => {
+    const k = l.k * (1 + b * 0.28) * (1 + Math.sin(t * 3.1) * 0.02 * (1 + full * 2)), glow = (96 + full * 190) * (1 + b * 0.5) * (fin ? 1.4 : 1);
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, 0.35 + full * 0.8 + b * 0.4);
+    ctx.drawImage(fx.glows[1]!, -glow / 2, -glow / 2, glow, glow);
+    if (full > 0.3 || fin) { ctx.globalAlpha = Math.min(1, full * 0.9 + (fin ? 0.3 : 0)); sunburst(ctx, glow * 0.62, t * 0.35, full > 0.95); }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
+    const shake = fin ? Math.sin(t * 47) * 1.6 : 0;
+    const swing = Math.sin(t * 2.4) * (0.06 + b * 0.2);
+    guests.draw(ctx, 'power', l.x + shake, l.y, k, swing);
+    // the flame inside: nearly out at first, blazing at the end
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, full * 0.85 + b * 0.5);
+    ctx.drawImage(fx.glows[1]!, l.x + shake - 34 * k, l.y - 32 * k, 68 * k, 64 * k);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    text.draw(ctx, '×' + h.multShown, l.x + shake, l.y + 1, (19 + full * 13) * (fin ? 1.35 : 1) * (1 + b * 0.3), { style: 'white', maxW: 60 * l.k + (fin ? 30 : 0) });
+    if (!fin && h.gain.t >= 0 && h.gain.t < 0.9) { ctx.globalAlpha = Math.min(1, (0.9 - h.gain.t) * 4); text.draw(ctx, '+' + h.gain.n, l.x + 48 * l.k, l.y - 14 - ease(h.gain.t * 2) * 10, 22, { style: 'gold' }); ctx.globalAlpha = 1; }
+  });
+  else if (fin) {
+    // it opens: the halves fly apart and the number comes out
+    const u = l.burst / 0.5, e = Math.min(1, l.burst / 0.2);
+    if (u < 1) for (const half of [-1, 1]) {
+      ctx.save();
+      ctx.globalAlpha = 1 - u * u;
+      ctx.translate(l.x + half * ease(u) * 90, l.y - Math.sin(u * 2.4) * 26);
+      ctx.rotate(half * u * 1.5);
+      ctx.beginPath(); ctx.rect(half < 0 ? -80 : 0, -80, 80, 160); ctx.clip();
+      guests.draw(ctx, 'power', 0, 0, l.k * 1.25, 0);
+      ctx.restore();
     }
+    ctx.globalAlpha = 1;
+    text.draw(ctx, '×' + s.finaleMult, W / 2, 56, 62 * (1 + (1 - e) * 1.2), { style: 'pink', t, wave: 3, maxW: 300 });
   }
+}
+
+function drawMotes(ctx: Ctx, a: Art, h: HudState, d: number): void {
+  if (!h.motes.length) return;
+  const at = (m: Mote, u: number, ex: number, ey: number): [number, number] => { const v = 1 - u; return [v * v * m.x + 2 * v * u * m.bx + u * u * ex, v * v * m.y + 2 * v * u * m.by + u * u * ey]; };
+  for (const m of h.motes) {
+    const u = (m.t + d) / m.life;
+    if (u < 0 || u > 1) continue;
+    const e = u * u * (3 - 2 * u);
+    if (m.coil) { const [x, y] = at(m, e, 298, 72); a.guests.draw(ctx, 'coil', x, y, 1.5 - e * 0.9, e * 6); continue; }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(255,214,90,.75)'; ctx.lineCap = 'round'; ctx.lineWidth = 6;
+    const [x, y] = at(m, e, h.lantern.x, h.lantern.y), [px, py] = at(m, Math.max(0, e - 0.09), h.lantern.x, h.lantern.y);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+    ctx.drawImage(a.fx.glows[1]!, x - 24, y - 24, 48, 48);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.arc(x, y, 5, 0, TAU); ctx.fill();
+  }
+}
+
+/** The bubble under a newcomer. It ends above y 142. */
+function hello(ctx: Ctx, a: Art, part: 'rope' | 'streak' | 'store', age: number): void {
+  const { str, x } = HELLO[part];
+  const u = Math.min(1, age / 0.18) * Math.min(1, (HELLO_TIME - age) / 0.15);
+  if (u <= 0.02) return;
+  const w = Math.min(330, a.text.width(str, 18) + 30), bx = Math.max(w / 2 + 10, Math.min(W - w / 2 - 10, x)), y = 123 + Math.sin(age * 6) * 1.5;
+  popped(ctx, x, 100, u, () => {
+    ctx.fillStyle = '#fff8e4'; ctx.strokeStyle = '#ff5c7c'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 9, y - 14); ctx.lineTo(x, y - 27); ctx.lineTo(x + 9, y - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bx - w / 2, y - 17, w, 34, 17); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 7, y - 14); ctx.lineTo(x, y - 24); ctx.lineTo(x + 7, y - 14); ctx.fill();
+    a.text.draw(ctx, str, bx, y + 1, 18, { style: 'white', maxW: w - 20 });
+  });
 }
 
 /** One of the four lights on the way to the fever. */

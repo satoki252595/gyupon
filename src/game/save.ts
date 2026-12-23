@@ -1,4 +1,5 @@
 import type { SaveOptions } from '../shell';
+import type { Seen } from './hud';
 import { STAGES, type Mode, type State } from '../sim/rules';
 
 export interface StageRecord {
@@ -14,6 +15,8 @@ export interface SaveData {
   taught: boolean;
   /** Shots that caught a friend, over all games: help stops after three. */
   good: number;
+  /** Which parts of the strip have introduced themselves. */
+  seen: Seen;
   stages: Partial<Record<Mode, StageRecord>>;
   /** Separate switches of the menu. */
   music: boolean;
@@ -24,7 +27,7 @@ export interface SaveData {
 
 export const saveOptions: SaveOptions<SaveData> = {
   version: 1,
-  defaults: () => ({ best: 0, runs: 0, taught: false, good: 0, stages: {}, music: true, effects: true, open: null }),
+  defaults: () => ({ best: 0, runs: 0, taught: false, good: 0, seen: {}, stages: {}, music: true, effects: true, open: null }),
   migrations: {},
 };
 
@@ -38,4 +41,4 @@ export function unpackState(s: State): State {
 }
 
 /** Stars of a cleared stage: loops left over. */
-export const starsOf = (s: State): number => (s.win ? 1 + Number(s.loopsLeft >= 2) + Number(s.loopsLeft >= 4) : 0);
+export const starsOf = (s: State): number => (s.win ? 1 + Number(s.loopsLeft >= 3) + Number(s.loopsLeft >= 4) : 0);

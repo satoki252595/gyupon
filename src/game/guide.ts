@@ -214,12 +214,12 @@ export const pics = {
 // ------------------------------------------------------------ the ghost finger
 /** A loop worth showing: short, and its path meets friends. */
 export function findHint(s: State): Point[] | null {
-  type Cand = { hull: Point[]; per: number; n: number };
+  type Cand = { hull: Point[]; per: number; n: number; odds: unknown[] };
   const cs = candidates(s, 4, 2) as unknown as Cand[];
   let best: Cand | null = null, top = -Infinity;
   for (const c of cs) {
     if (c.per > 430 || s.thorns.some((t) => Math.hypot(t.x - c.hull[0]![0], t.y - c.hull[0]![1]) < 24)) continue;
-    const v = Math.log2(estimate(s, c) + 1) * 3 + c.n - c.per / 110;
+    const v = Math.log2(estimate(s, c) + 1) * 3 + c.n - c.per / 110 - (c.odds.length > 1 ? 4 : 0); // one flyer is easier to read than two
     if (v > top) { top = v; best = c; }
   }
   return best ? fromThumb(best.hull) : null;

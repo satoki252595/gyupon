@@ -55,6 +55,8 @@ class Gyupon implements Game {
       calm: this.calm,
       good: () => this.app.save.data.good,
       onGood: () => void this.app.save.data.good++,
+      seen: () => this.app.save.data.seen,
+      onSeen: (p) => { this.app.save.data.seen[p] = true; this.app.save.write(); },
       onTaught: () => {
         this.taught();
         this.later = { t: 1.5, f: () => this.begin('run') };
@@ -161,7 +163,7 @@ class Gyupon implements Game {
     this.app.audio.music.setIntensity(0);
     this.app.loop.rewindVisual();
     this.app.loop.redraw();
-    if (s.mode === 'run' && s.step === 0) this.play.shouts.say({ str: 'まつりだ わっしょい！', size: 40, style: 'gold', prio: 2, life: 0.9, y: s.H * 0.4 });
+    if (s.mode === 'run' && s.step === 0) this.play.shouts.say({ str: 'まつり スタート！', size: 40, style: 'gold', prio: 2, life: 0.9, y: s.H * 0.4 });
     if (s.mode === 'tut') this.ui.show([[{ label: 'とばす', cls: 'gy-plain gy-skip', onTap: () => this.tapped(() => { this.taught(); this.begin('run'); }) }]]);
   }
 
@@ -355,7 +357,7 @@ class Gyupon implements Game {
       view: this.view, sparks: fx.count(), paintBytes: [...cast.atlases, text.atlas, guests.atlas].reduce((n, x) => n + x.bytes, 0),
       ...(s ? {
         mode: s.mode, t: s.t, step: s.step, phase: s.phase, win: s.win, score: s.score, pops: s.pops, herd: s.walkers.length, flyers: s.flyers.length, fever: s.fever,
-        ropes: s.ropes, loopsLeft: s.loopsLeft, streak: s.streak, finaleMult: s.finaleMult, bestMult: s.bestMult, lesson: s.lesson, goalLeft: goalLeft(s), drawing: s.drawing,
+        ropes: s.ropes, loopsLeft: s.loopsLeft, streak: s.streak, seen: d.seen, hello: this.play!.hud.hello?.part ?? null, helping: this.play!.helping, finaleMult: s.finaleMult, bestMult: s.bestMult, lesson: s.lesson, goalLeft: goalLeft(s), drawing: s.drawing,
         giant: s.giant && { x: s.giant.x, y: s.giant.y, c: s.giant.c }, bell: s.bell && { x: s.bell.x, y: s.bell.y, c: s.bell.c }, H: s.H,
         saying: this.play!.shouts.now?.str ?? null, walkers: s.walkers.map((w) => ({ id: w.id, c: w.c, x: w.x, y: w.y })),
       } : {}),

@@ -6,9 +6,9 @@ import { CAST, type Mood } from '../art/cast';
 import { drawMult, drawRope, multTier } from '../art/effects';
 import type { FrameInfo } from '../shell';
 import { forecast, type Forecast } from '../sim/forecast';
-import { act, DT, hasRope, inPoly, LESSONS, preview, R, ropeOf, step, T, type Command, type Ev, type Flyer, type Point, type Preview, type State, type Walker } from '../sim/rules';
+import { act, DT, hasRope, hullAround, inPoly, LESSONS, preview, R, ropeOf, step, T, type Command, type Ev, type Flyer, type Point, type Preview, type State, type Walker } from '../sim/rules';
 import * as guide from './guide';
-import { drawHud, HudState } from './hud';
+import { drawHud, HudState, type Part, type Seen } from './hud';
 import { Shouts, type Shout } from './shouts';
 import type { Sound } from './sound';
 import { W, type Art, type View } from './view';
@@ -28,6 +28,9 @@ export interface Host {
   /** Good loops this player ever made. */
   good(): number;
   onGood(): void;
+  /** Parts of the strip this player has met. */
+  seen(): Seen;
+  onSeen(p: Part): void;
   onTaught(): void;
   onOver(s: State): void;
   /** Audio time in beats, or null without sound: the dance keeps step with the music. */
@@ -43,7 +46,7 @@ interface Tag { n: number; x: number; y: number; bump: number; hold: number; fro
 export class Play {
   readonly s: State;
   readonly shouts = new Shouts();
-  readonly hud = new HudState();
+  readonly hud: HudState;
   time = 0;
   /** Set by the debug bots: commands before every step. */
   bot: ((s: State) => Command[]) | null = null;
@@ -79,16 +82,29 @@ export class Play {
   private hint: Point[] | null = null;
   private hintT = 0;
   private hintFc: Forecast | null = null;
+  /** Creatures inside the shown loop: it follows them. */
+  private hintIds: number[] = [];
+  /** Loops in a row that brought nothing; from two on a good loop is shown until one works. */
+  private misses = 0;
+  private ropes: number;
+  private lastAt: Point = [W / 2, 300];
+  private lastLand: Point = [W / 2, 300];
 
   constructor(s: State, host: Host) {
     this.s = s;
     this.host = host;
+    this.hud = new HudState(host.seen(), (p) => host.onSeen(p));
+    this.hud.onStored = () => host.sound('store');
+    this.ropes = s.ropes;
     this.shouts.H = s.H;
     this.cam.y = this.camWas.y = s.H / 2;
     host.art().fx.reset();
     this.hud.reset(s);
   }
 
+  get helping(): boolean {
+    return this.misses >= 2;
+  }
   get busy(): boolean {
     return this.s.phase !== 'over';
   }
@@ -97,7 +113,7 @@ export class Play {
   act(c: Command): void {
     if (c.type === 'down') {
       this.idle = 0;
-      this.hint = null;
+      if (!this.helping) this.hint = null;
       this.stopUntil = this.slowUntil = 0; // a new stroke never waits for a show
       this.shouts.hush();
       this.inCount = 0;
@@ -166,9 +182,13 @@ export class Play {
     f.length = 0;
     if (s.pointer && s.drawing) f.push(s.pointer[1]);
     for (const q of s.flyers) f.push(q.y);
+    for (const q of this.tags.values()) f.push(q.y);
+    if (s.ropes < this.ropes) this.hud.rope(this.lastAt[0], this.lastAt[1]);
+    this.ropes = s.ropes;
+    this.shouts.lid = this.hud.hello ? 40 : 0;
     this.shouts.update(dt);
     fx.update(dt);
-    this.hud.update(s, dt);
+    this.hud.update(s, dt, !!this.shouts.now?.pic || (this.shouts.now?.prio ?? 0) >= 4);
     this.moveBits(dt);
     this.follow(dt);
     this.film();
@@ -262,23 +282,35 @@ export class Play {
     this.dark += (d - this.dark) * 0.2;
   }
 
-  /** The ghost finger: until three good loops were made, and for anybody who waits long. */
+  /**
+   * The ghost finger: until three good loops were made, for anybody who waits long, and at once
+   * after two loops in a row that brought nothing. Then it stays, also under the drawing finger.
+   */
   private help(dt: number): void {
     const { s, host } = this;
-    const tut = s.mode === 'tut';
-    const quiet = s.drawing || s.flyers.length > 0 || s.phase !== 'play' || (s.tutWait ?? 0) > 0 || !hasRope(s);
+    const tut = s.mode === 'tut', stay = this.helping && !tut;
+    const drawing = s.drawing && !s.spent;
+    const quiet = (drawing && !stay) || s.flyers.length > 0 || s.phase !== 'play' || (s.tutWait ?? 0) > 0 || !hasRope(s);
     if (quiet) { this.idle = Math.min(this.idle, 0.3); this.hint = null; return; }
     this.idle += dt;
     const need = host.good() < 3;
-    const wait = tut ? 0.5 : s.first && need ? 0.9 : need ? 2.4 : s.shots === 0 ? 4 : 7;
-    if (this.idle < wait) return;
+    const wait = stay ? 0.45 : tut ? 0.5 : s.first && need ? 0.9 : need ? 2.4 : s.shots === 0 ? 4 : 7;
+    if (this.idle < wait && !this.hint) return;
     this.hintT += dt;
-    if (!this.hint || this.hintT > 3.1) {
-      this.hint = tut ? guide.lessonHint(s, LESSONS[s.lesson!]!.loop) : guide.findHint(s);
+    if (!this.hint || (this.hintT > 3.1 && !drawing)) {
+      const kept = stay && this.hint;
       this.hintT = 0;
+      if (!kept) this.hint = tut ? guide.lessonHint(s, LESSONS[s.lesson!]!.loop) : guide.findHint(s);
       this.hintFc = null;
+      this.hintIds = this.hint ? preview(s, this.hint).ids : [];
+    } else if (stay && Math.floor(this.hintT * 6) !== Math.floor((this.hintT - dt) * 6)) {
+      // the shown loop walks along with its creatures, as long as it stays a good one
+      const who = s.walkers.filter((w) => this.hintIds.includes(w.id));
+      const P = who.length === this.hintIds.length ? guide.fromThumb(hullAround(s, who, 22)) : null, pv = P && preview(s, P);
+      const fc = pv?.kind === 'shot' ? forecast(s, pv) : null;
+      if (P && fc && fc.pals > 0) { this.hint = P; if (this.hintFc) this.hintFc = fc; } else if (!drawing) this.hint = null;
     }
-    if (this.hint && !this.hintFc && this.hintT > 1.5) { const p = preview(s, this.hint); this.hintFc = forecast(s, p); }
+    if (this.hint && !this.hintFc && (this.hintT > 1.5 || (stay && this.hintT > 0.8))) this.hintFc = forecast(s, preview(s, this.hint));
   }
 
   // ------------------------------------------------------------ what happened
@@ -347,6 +379,7 @@ export class Play {
         break;
       }
       case 'land':
+        this.lastLand = [e.x, e.y];
         if (e.r) { fx.ring(e.x, e.y, e.r + 14, CAST[e.c]!.b, 0.35, 6); fx.puff(e.x, e.y, e.r > 50 ? 10 : 4, e.r > 50 ? 16 : 8); }
         break;
       case 'bounce': fx.ring(e.x, e.y, 24, '#dff6ff', 0.22, 4); fx.star(e.x, e.y, '#8ee8ff', 3, 110, 4); host.sound('tick', { step: 1, pan, gain: 0.8 }); break;
@@ -365,18 +398,18 @@ export class Play {
       case 'bunch':
         fx.ring(e.x, e.y, 60, CAST[e.c]!.b, 0.35, 8);
         host.sound('bunch', { pan });
-        this.card('ぎゅっ！', 'ぶつけると みんな とぶ', guide.pics.friends(a, e.c), { life: 1.3, edge: CAST[e.c]!.b });
+        this.say({ str: 'ぎゅっ！', size: 34, style: 'gold', prio: 2, life: 0.7 });
         break;
       case 'tie': case 'crowd': fx.star(e.x, e.y, '#ffe27a', 9, 200, 6); this.rumble(5); host.sound('bonk', { pan }); break;
       case 'tickle': host.sound('tickle', { pan }); break;
       case 'streak':
-        this.hud.beat('streak');
+        this.hud.streak(e.n);
         host.sound('streak', { step: Math.min(8, e.n - 1) });
-        if (e.n === T.feverStreak - 1 && s.fever <= 0 && s.phase === 'play') this.say({ str: 'あと 1かいで まつりだ！', size: 30, style: 'pink', prio: 1, life: 1.1 });
+        if (e.n === T.feverStreak - 1 && this.hud.knows('fever') && s.fever <= 0 && s.phase === 'play') this.say({ str: 'あと 1かいで まつりだ！', size: 30, style: 'pink', prio: 1, life: 1.1 });
         break;
       case 'streakEnd': this.hud.beat('streak'); break;
-      case 'refund': this.hud.beat('rope'); break;
-      case 'store': this.hud.store(e.gain); host.sound('store'); break;
+      case 'refund': this.hud.refund(); break;
+      case 'store': if (s.mode === 'run') this.hud.store(e.gain, this.lastLand[0], this.lastLand[1]); break;
       case 'bell':
         fx.ring(e.x, e.y, 100, '#ffe27a', 0.6, 10); fx.star(e.x, e.y, '#ffe27a', 14, 230, 7); fx.flashAt(e.x, e.y, 1, 110, 0.5);
         this.stop(80); this.rumble(6);
@@ -391,6 +424,7 @@ export class Play {
         break;
       case 'giantGo': this.giantGo(e); break;
       case 'fever':
+        this.hud.meet('fever');
         if (!host.calm) this.flash = 0.5;
         this.rumble(9);
         host.sound('fever');
@@ -452,6 +486,8 @@ export class Play {
     let cx = 0, cy = 0;
     for (const p of P) { cx += p[0] / P.length; cy += p[1] / P.length; }
     this.ghosts.push({ P, good: e.kind === 'shot' || e.kind === 'bunch' || e.kind === 'finale', t: 0, cx, cy });
+    this.lastAt = [cx, cy];
+    if (e.kind !== 'shot' && e.kind !== 'bunch' && e.kind !== 'finale' && e.kind !== 'small') this.misses++;
     const inside = s.walkers.filter((w) => inPoly(w.x, w.y, P));
     const kinds = inside.map((w) => w.c).sort((x, y) => x - y);
     const y = s.mode === 'tut' ? { y: s.H - 84 } : {};
@@ -491,6 +527,8 @@ export class Play {
     const a = host.art();
     host.sound(e.kind === 'parade' ? 'parade' : 'event');
     const o = { prio: 3, life: 1.9, edge: '#ffd23f' };
+    const at = e.kind === 'giant' ? s.giant : e.kind === 'bell' ? s.bell : s.walkers.find((w) => w.par);
+    if (at) this.shouts.focus.push(at.y); // never over the guest itself
     if (e.kind === 'giant') {
       this.rumble(8);
       if (s.giant) { a.fx.puff(s.giant.x, s.giant.y + 30, 10, 16); a.fx.ring(s.giant.x, s.giant.y, 80, '#fff', 0.5, 8); }
@@ -511,8 +549,8 @@ export class Play {
       this.say({ str: `${e.count}ひき！`, sub: 'ぜんぶ ぽーん！', size: 70, style: 'gold', prio: 6, life: 1.6, y: s.H * 0.42 });
       return;
     }
-    if (e.joins >= 1) host.onGood();
-    else if (s.mode !== 'tut' && host.good() < 3) this.card('なかま なし…', 'おなじ いろに ぶつけよう', guide.pics.friends(host.art(), 0), { life: 1.5, prio: 1, edge: '#b9a9dd' });
+    if (e.joins >= 1) { host.onGood(); this.misses = 0; this.hint = null; } else this.misses++;
+    if (e.joins >= 1) { /* well done */ } else if (s.mode !== 'tut' && host.good() < 3) this.card('なかま なし…', 'おなじ いろに ぶつけよう', guide.pics.friends(host.art(), 0), { life: 1.5, prio: 1, edge: '#b9a9dd' });
     if (s.mode === 'tut') return;
     if (e.tier >= 3) { fx.confetti(W, 60); this.rumble(8); this.say({ str: `${e.count}ひき！`, size: 60, style: 'pink', prio: 3, life: 1.1 }); }
     else if (e.tier === 2 && e.count >= 16) this.say({ str: `${e.count}ひき！`, size: 42, style: 'gold', prio: 2, life: 0.8 });
@@ -666,11 +704,12 @@ export class Play {
     if (s.bell) this.drawBell(ctx, t);
     if (this.dark > 0.01) { ctx.fillStyle = `rgba(14,6,40,${this.dark.toFixed(3)})`; ctx.fillRect(-60, 60, W + 120, v.fullH + 60); }
     if (fc) guide.drawPath(ctx, fc, t);
-    if (this.hint && this.hintFc) guide.drawPath(ctx, this.hintFc, t);
+    const drawing = s.drawing && !s.spent;
+    if (this.hint && this.hintFc && !drawing) guide.drawPath(ctx, this.hintFc, t);
     for (const w of herd) if (lit(w) && !odds.includes(w.id)) one(w);
     if (s.giant) this.drawGiant(ctx, t);
     if (fc) guide.drawMarks(ctx, fc, t);
-    if (this.hint && this.hintFc) guide.drawMarks(ctx, this.hintFc, t);
+    if (this.hint && this.hintFc && !drawing) guide.drawMarks(ctx, this.hintFc, t);
     const last = (): void => { for (const w of herd) if (odds.includes(w.id)) one(w); };
     for (const p of this.pulls) { const u = (p.t + d) / 0.2, e = Math.min(1, u * u); cast.draw(ctx, p.c, 'squish', p.x + (p.tx - p.x) * e * 0.8, p.y + (p.ty - p.y) * e * 0.8, 16 * (1 - 0.7 * e), t, { sx: 1.2, sy: 0.85 }); }
     for (const p of this.tosses) { const u = Math.min(1, (p.t + d) / 0.55); cast.draw(ctx, p.c, 'wow', p.x + p.vx * d, p.y + p.vy * d, p.r * (1 - u * u * 0.8), t, { rot: p.rot }); }
@@ -771,9 +810,10 @@ export class Play {
     ctx.globalAlpha = 1;
     const out = 1 + Math.min(0.25, top.hold * 0.6);
     // stay inside what the zoomed camera sees
-    const z = this.cam.z, f = this.cam.x, half = 20 + top.n.toString().length * 13;
+    const size = (24 + Math.min(12, Math.log2(top.n) * 1.5)) * out;
+    const z = this.cam.z, f = this.cam.x, half = 14 + (top.n.toString().length + 1) * size * (1 + multTier(top.n) * 0.16) * (1 + top.bump * 0.45) * 0.36;
     const x = clamp(top.x, f * (1 - 1 / z) + half, f + (W - f) / z - half);
-    drawMult(ctx, a.fx, a.text, top.n, x, top.y, (24 + Math.min(12, Math.log2(top.n) * 1.5)) * out, t, top.bump, W - 40, layer);
+    drawMult(ctx, a.fx, a.text, top.n, x, top.y, size, t, top.bump, W - 40, layer);
   }
 
   private drawStroke(ctx: Ctx, t: number, stars: () => void): void {
@@ -812,6 +852,14 @@ export class Play {
     const { hint, hintFc, hintT } = this;
     const a = this.host.art();
     if (!hint) return;
+    if (this.s.drawing && !this.s.spent) return drawRope(ctx, hint, t, { closed: true, mood: 'go', alpha: 0.4 + Math.sin(t * 8) * 0.12, width: 5 });
+    const stay = this.helping;
+    if (stay) {
+      // the good loop itself stays lit; the finger keeps running round it
+      const [x, y] = hint.reduce(([p, q], [u, v]) => [p + u / hint.length, q + v / hint.length], [0, 0]);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.75; ctx.drawImage(a.fx.glows[1]!, x - 85, y - 85, 170, 170); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      drawRope(ctx, hint, t, { closed: true, mood: 'go', alpha: 0.4 + Math.sin(t * 8) * 0.12, width: 5 });
+    }
     const fade = clamp((3.1 - hintT) * 4, 0, 1);
     const P = guide.partOf(hint, hintT / 1.5);
     ctx.globalAlpha = 1;

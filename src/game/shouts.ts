@@ -34,6 +34,8 @@ export class Shouts {
   /** Heights where the action is; set every tick. */
   focus: number[] = [];
   H = 600;
+  /** Height taken by a bubble under the strip. */
+  lid = 0;
 
   clear(): void {
     this.now = this.next = null;
@@ -71,7 +73,7 @@ export class Shouts {
     const H = this.H;
     const half = s.pic ? CARD_H / 2 : s.size * 0.55;
     const low = s.pic ? half : s.sub ? s.size * 0.6 + 40 : half;
-    const bands = [108 + half, H * 0.45, H - 20 - low];
+    const bands = [108 + this.lid + half, H * 0.45, H - 20 - low];
     let y = s.y ?? bands[0]!;
     if (s.y === undefined) {
       let best = -1;

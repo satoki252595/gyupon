@@ -202,7 +202,7 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
       const st = starsOf(s);
       for (let i = 0; i < 3; i++) star(ctx, W / 2 + (i - 1) * 78 * f, at(0.375) + (i === 1 ? -9 : 6), (i === 1 ? 37 : 31) * f * pop(age - 0.25 - i * 0.16), i < st, age);
       text.draw(ctx, fmt(s.score * e), W / 2, at(0.555), 40 * f, { style: 'white', maxW: W - 60 });
-      if (st < 3) text.draw(ctx, `なわを ${st === 1 ? 2 : 4}ほん のこすと ★${st + 1}`, W / 2, at(0.655), 18, { style: 'white', maxW: W - 40 });
+      if (st < 3) text.draw(ctx, `なわを ${st === 1 ? 3 : 4}ほん のこすと ★${st + 1}`, W / 2, at(0.655), 18, { style: 'white', maxW: W - 40 });
     } else {
       text.draw(ctx, goal!.type === 'pop' ? `あと ${left}ひき` : `${what} あと ${left}`, W / 2, at(0.36), 50 * f, { style: 'gold', age, maxW: W - 50 });
       const bw = W - 90;
