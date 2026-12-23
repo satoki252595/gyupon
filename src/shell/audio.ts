@@ -24,8 +24,8 @@ export type AudioStateName = 'none' | AudioContextState | 'interrupted';
 
 /** Bus gains. tools/audio/proof.mjs renders this mixer and measures what comes out. */
 export const MIX = {
-  musicDb: -3,
-  sfxDb: -4,
+  musicDb: -1,
+  sfxDb: -6,
   /** Undoes the make-up gain browsers add inside DynamicsCompressor for the limiter below. */
   trimDb: -3.42,
   limiter: { threshold: -6, knee: 0, ratio: 20, attack: 0.002, release: 0.09 },
@@ -81,6 +81,8 @@ export interface ShellAudioOptions {
   manifest: AudioManifest;
   /** Folder of the audio files, with a trailing slash. Default './audio/'. */
   base?: string;
+  /** The track that plays first. It is loaded first and stands in while another one is on its way. */
+  first?: string;
   /** Creates the level meter (costs a little; the debug switch turns it on). */
   meter?: boolean;
   onUnlock?: () => void;
@@ -116,15 +118,16 @@ export class ShellAudio {
     this.opts = opts;
     this.manifest = opts.manifest;
     this.base = opts.base ?? './audio/';
-    this.music = new MusicPlayer(this.manifest, (k) => this.buffers.get(k));
+    this.music = new MusicPlayer(this.manifest, (k) => this.buffers.get(k), opts.first);
     this.sfx = new SfxPlayer(this.manifest, (k) => this.buffers.get(k), (d) => this.music.duck(d));
     const add = (key: string, f: { file: string; v: string }): void => {
       this.wanted.push({ key, url: `${this.base}${f.file}?v=${f.v}` });
     };
-    // the calm layer and the effects first: they are what the first seconds need
-    for (const [id, t] of Object.entries(this.manifest.tracks)) add(`${id}:0`, t.layers[0]!);
+    // in the order of need: the first track, the effects, then the rest of the music
+    const { first } = opts;
+    if (first) this.manifest.tracks[first]!.layers.forEach((l, i) => add(`${first}:${i}`, l));
     for (const [name, s] of Object.entries(this.manifest.sfx)) add(`sfx:${name}`, s);
-    for (const [id, t] of Object.entries(this.manifest.tracks)) t.layers.slice(1).forEach((l, i) => add(`${id}:${i + 1}`, l));
+    for (const [id, t] of Object.entries(this.manifest.tracks)) if (id !== first) t.layers.forEach((l, i) => add(`${id}:${i}`, l));
     const onTap = (): void => {
       if (this.wantRunning && this.state !== 'running') this.unlock();
     };
@@ -314,22 +317,32 @@ export class ShellAudio {
       const make = (rate: number): BaseAudioContext | null => (w.OfflineAudioContext ? new w.OfflineAudioContext(1, 1, rate) : this.ctx);
       const decoder = make(DECODE_RATE), musicDecoder = make(MUSIC_RATE);
       if (!decoder || !musicDecoder) return;
-      // three at a time: quick on a slow network without starving the game's own requests
-      const queue = [...missing];
-      const worker = async (): Promise<void> => {
-        for (let f = queue.shift(); f; f = queue.shift()) {
-          try {
-            const r = await fetch(f.url);
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            const buf = await (f.key.startsWith('sfx:') ? decoder : musicDecoder).decodeAudioData(await r.arrayBuffer());
-            this.buffers.set(f.key, buf);
-            if (!f.key.startsWith('sfx:')) this.music.bufferArrived();
-          } catch (e) {
-            this.fail(f.url, e);
-          }
+      const long = (key: string): boolean => !key.startsWith('sfx:');
+      const get = async (f: { key: string; url: string }): Promise<void> => {
+        try {
+          const r = await fetch(f.url);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const buf = await (long(f.key) ? musicDecoder : decoder).decodeAudioData(await r.arrayBuffer());
+          this.buffers.set(f.key, buf);
+          if (long(f.key)) this.music.bufferArrived();
+        } catch (e) {
+          this.fail(f.url, e);
         }
       };
-      await Promise.all([worker(), worker(), worker()]);
+      // One long file at a time, so that on a slow network the first music comes as early as it
+      // can; the small files three at a time.
+      while (missing.length) {
+        if (long(missing[0]!.key)) {
+          await get(missing.shift()!);
+          continue;
+        }
+        const end = missing.findIndex((f) => long(f.key));
+        const small = missing.splice(0, end < 0 ? missing.length : end);
+        const worker = async (): Promise<void> => {
+          for (let f = small.shift(); f; f = small.shift()) await get(f);
+        };
+        await Promise.all([worker(), worker(), worker()]);
+      }
     } catch (e) {
       this.fail('load', e);
     } finally {

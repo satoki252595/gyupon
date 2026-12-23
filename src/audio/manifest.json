@@ -22,7 +22,7 @@
       "beatsPerBar": 4,
       "loopStart": 1,
       "loopEnd": 77.19047619047619,
-      "layerCorrelation": 0.513,
+      "layerCorrelation": 0.514,
       "layers": [
         {
           "file": "festival-calm.m4a",
@@ -32,9 +32,9 @@
         },
         {
           "file": "festival-fever.m4a",
-          "v": "aa02cded08",
-          "lufs": -16,
-          "truePeak": -1.6
+          "v": "dc7aa0829e",
+          "lufs": -15.7,
+          "truePeak": -1.7
         }
       ]
     }
@@ -50,8 +50,8 @@
     },
     "launchbig": {
       "file": "launchbig.m4a",
-      "v": "6254b79422",
-      "lufs": -12.1,
+      "v": "b7158d9477",
+      "lufs": -12.3,
       "voices": 1,
       "priority": 9,
       "minGapMs": 120,
@@ -145,8 +145,8 @@
     },
     "gianthit": {
       "file": "gianthit.m4a",
-      "v": "da77f339fb",
-      "lufs": -16.1,
+      "v": "edbd6a15d4",
+      "lufs": -16.2,
       "voices": 1,
       "priority": 6,
       "minGapMs": 200
@@ -166,7 +166,7 @@
     },
     "giantgo": {
       "file": "giantgo.m4a",
-      "v": "e95b42ff0e",
+      "v": "b3a8b1fb7f",
       "lufs": -11.2,
       "voices": 1,
       "priority": 10,
@@ -221,7 +221,7 @@
     },
     "norope": {
       "file": "norope.m4a",
-      "v": "a5feb9daaa",
+      "v": "38502bb77e",
       "lufs": -22,
       "voices": 1,
       "priority": 3,
@@ -279,7 +279,7 @@
     },
     "launch": {
       "file": "launch.m4a",
-      "v": "49c4f94ad8",
+      "v": "a292dcefb8",
       "lufs": -13.3,
       "voices": 2,
       "priority": 9,

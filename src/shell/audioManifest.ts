@@ -53,7 +53,7 @@ export interface AudioManifest {
 }
 
 /** Semitones above the recorded pitch for step `n` of a chain; it stops rising after `maxSteps`. */
-export function chainSemitones(scale: readonly number[], n: number, maxSteps = 12): number {
+export function chainSemitones(scale: readonly number[], n: number, maxSteps = 7): number {
   const i = Math.max(0, Math.min(maxSteps, Math.floor(n)));
   return 12 * Math.floor(i / scale.length) + (scale[i % scale.length] as number);
 }

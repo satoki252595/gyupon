@@ -38,14 +38,17 @@ export class MusicPlayer {
   readonly grid: GridScheduler;
   private readonly manifest: AudioManifest;
   private readonly buffer: (key: string) => AudioBuffer | undefined;
+  /** Plays while the wanted track is still loading: better than silence. */
+  private readonly standIn: string | undefined;
   private live: Live | null = null;
   private want: string | null = null;
   private target = 0;
   private fade = { from: 0, to: 0, t0: 0, dur: 0 };
 
-  constructor(manifest: AudioManifest, buffer: (key: string) => AudioBuffer | undefined) {
+  constructor(manifest: AudioManifest, buffer: (key: string) => AudioBuffer | undefined, standIn?: string) {
     this.manifest = manifest;
     this.buffer = buffer;
+    this.standIn = standIn;
     this.grid = new GridScheduler(() => this.live?.ctx.currentTime ?? 0, { bpm: 120 });
   }
 
@@ -56,6 +59,11 @@ export class MusicPlayer {
 
   get isPlaying(): boolean {
     return !!this.live?.playing;
+  }
+
+  /** The track that sounds now; another one than `track` while that is loading. */
+  get sounding(): string | null {
+    return this.live?.playing ?? null;
   }
 
   /** Where the crossfade is heading: 0 calm, 1 fever. */
@@ -73,7 +81,6 @@ export class MusicPlayer {
   play(id: string): void {
     if (!this.manifest.tracks[id]) throw new Error(`unknown track: ${id}`);
     if (this.want === id && this.live?.playing === id) return;
-    if (this.live?.playing) this.stopSources(0.25);
     this.want = id;
     this.tryStart();
   }
@@ -147,8 +154,10 @@ export class MusicPlayer {
 
   private tryStart(): void {
     const live = this.live;
-    const id = this.want;
-    if (!live || !id) return;
+    if (!live || !this.want) return;
+    const here = (t: string | null | undefined): boolean => !!t && !!this.buffer(`${t}:0`);
+    const id = here(this.want) ? this.want : live.playing ?? (here(this.standIn) ? this.standIn! : this.want);
+    if (live.playing && live.playing !== id) this.stopSources(0.25);
     const info = this.manifest.tracks[id] as TrackInfo;
     if (live.playing === null) {
       if (!this.buffer(`${id}:0`)) return;

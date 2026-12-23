@@ -26,10 +26,10 @@ function fake(infos: Record<string, Partial<SfxInfo>>, seconds = 1) {
 }
 
 describe('rising chains', () => {
-  it('climb the scale octave by octave and stop at the top', () => {
+  it('climb the scale and stop before they get shrill', () => {
     const scale = [0, 2, 4, 7, 9];
-    expect([0, 1, 4, 5, 6, 10, 12].map((n) => chainSemitones(scale, n))).toEqual([0, 2, 9, 12, 14, 24, 28]);
-    expect(chainSemitones(scale, 99)).toBe(28);
+    expect([0, 1, 4, 5, 6, 7, 8, 12].map((n) => chainSemitones(scale, n))).toEqual([0, 2, 9, 12, 14, 16, 16, 16]);
+    expect(chainSemitones(scale, 99)).toBe(16);
     expect(chainSemitones(scale, -1)).toBe(0);
   });
   it('become playback rates', () => {

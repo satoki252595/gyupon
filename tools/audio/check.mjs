@@ -1,10 +1,10 @@
 // Holds the audio files in the repository against what they promise; exit 1 on any miss.
 //   npm run audio:check
-// Music: -16 LUFS +/- 1 in the loop window, true peak below -1 dBTP, a seam nobody can hear, both
+// Music: -16 LUFS (fever layer a little more) +/- 1 in the loop window, true peak below -1 dBTP, a seam nobody can hear, both
 // layers exactly equally long. Effects: loudness as set in sfx.mjs, true peak below -1 dBTP.
 import fs from 'node:fs';
 import path from 'node:path';
-import { chainScale, effects, tracks } from './index.mjs';
+import { chainScale, effects, layerLufs, tracks } from './index.mjs';
 import { decode, hashOf, loudness, momentary, ROOT, SR } from './lib.mjs';
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/audio/manifest.json'), 'utf8'));
@@ -25,12 +25,12 @@ for (const id of Object.keys(tracks)) {
   const a = Math.round(t.loopStart * SR);
   const n = Math.round(t.loopEnd * SR) - a;
   const exact = (t.bars * t.beatsPerBar * 60 * SR) / t.bpm;
-  for (const f of t.layers) {
+  for (const [i, f] of t.layers.entries()) {
     const miss = hashMiss(f);
     const pcm = decode(path.join(DIR, f.file));
     const loop = pcm.map((x) => x.subarray(a, a + n));
     const l = loudness(loop);
-    if (Math.abs(l.I + 16) > 1) miss.push('loudness');
+    if (Math.abs(l.I - layerLufs(i)) > 1) miss.push('loudness');
     if (l.TP >= -1) miss.push('true peak');
     if (Math.abs(n - exact) > 0.5) miss.push(`loop is ${n} samples, ${t.bars} bars are ${exact}`);
     // What follows the loop end in the file is the loop start again. If the two agree sample for

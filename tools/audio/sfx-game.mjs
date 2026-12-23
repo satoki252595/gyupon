@@ -16,9 +16,10 @@ export const more = ({ put, buf, fadeOut, tone, air, steady, hit, note, decay })
     level: 4, voices: 1, priority: 9, minGapMs: 120, duck: { db: -8, holdS: 0.2, releaseS: 0.4 },
     render: () => {
       const y = buf(1.3);
-      put(y, hit('odaiko', 0, 2, 1.3), 0, 1);
+      put(y, hit('odaiko', 0, 2, 1.3), 0, 0.7);
+      put(y, hit('chudaiko', 2, 2, 0.7), 0, 1.2);
       put(y, hit('clap', 1, -3, 0.4), 0, 0.6);
-      put(y, tone(0.35, (t) => 48 + 220 * Math.exp(-t / 0.035), decay(0.13)), 0, 1);
+      put(y, tone(0.35, (t) => 140 + 420 * Math.exp(-t / 0.035), decay(0.1), soft), 0, 0.7);
       put(y, tone(0.11, (t) => 420 + 1500 * Math.min(1, t / 0.04), decay(0.028, 0.001)), 0, 0.8);
       put(y, air(0.9, 'bandpass', (t) => 3600 * Math.exp(-t / 0.35) + 500, 0.8, (t) => Math.min(1, t / 0.03) * Math.exp(-t / 0.22), 4), 0.02, 0.8);
       return fadeOut(y, 0.25);
@@ -128,8 +129,9 @@ export const more = ({ put, buf, fadeOut, tone, air, steady, hit, note, decay })
     level: 0, voices: 1, priority: 6, minGapMs: 200,
     render: () => {
       const y = buf(0.8);
-      put(y, hit('odaiko2', 1, 5, 0.8), 0, 0.8);
-      put(y, tone(0.4, (t) => 130 + 70 * Math.sin(TAU * 9 * t) * Math.exp(-t / 0.15), decay(0.14), soft), 0, 0.5);
+      put(y, hit('chudaiko', 1, 4, 0.6), 0, 1);
+      put(y, hit('clap', 2, -5, 0.3), 0, 0.4);
+      put(y, tone(0.4, (t) => 320 + 150 * Math.sin(TAU * 9 * t) * Math.exp(-t / 0.15), decay(0.14), soft), 0, 0.5);
       return fadeOut(y, 0.2);
     },
   },
@@ -148,7 +150,9 @@ export const more = ({ put, buf, fadeOut, tone, air, steady, hit, note, decay })
     level: 5, voices: 1, priority: 10, minGapMs: 400, duck: { db: -12, holdS: 0.5, releaseS: 0.6 },
     render: () => {
       const y = buf(2.4);
-      put(y, hit('odaiko', 0, -2, 2.2), 0, 1);
+      put(y, hit('odaiko', 0, -2, 2.2), 0, 0.7);
+      put(y, hit('chudaiko', 0, -1, 1), 0, 1.2);
+      put(y, hit('clap', 0, 0, 0.4), 0, 0.8);
       put(y, hit('odaiko2', 0, -1, 1.6), 0.004, 0.8);
       put(y, tone(0.7, (t) => 38 + 150 * Math.exp(-t / 0.05), decay(0.25)), 0, 1);
       put(y, hit('crash', 0, 0, 2.2), 0, 0.5);
@@ -199,7 +203,7 @@ export const more = ({ put, buf, fadeOut, tone, air, steady, hit, note, decay })
   /** The cord is not back yet. */
   norope: {
     level: -6, voices: 1, priority: 3, minGapMs: 200,
-    render: () => fadeOut(put(put(buf(0.35), tone(0.13, (t) => 240 - 500 * t, decay(0.05), soft), 0, 0.5), tone(0.16, (t) => 190 - 400 * t, decay(0.06), soft), 0.12, 0.5)),
+    render: () => fadeOut(put(put(buf(0.35), tone(0.13, (t) => 480 - 1000 * t, decay(0.05), soft), 0, 0.5), tone(0.16, (t) => 380 - 800 * t, decay(0.06), soft), 0.12, 0.5)),
   },
   /** The last loop is called: a roll that opens. */
   finalestart: {

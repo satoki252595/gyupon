@@ -86,8 +86,10 @@ export const effects = {
     level: 3, voices: 2, priority: 9, minGapMs: 120, duck: { db: -7, holdS: 0.16, releaseS: 0.35 },
     render: () => {
       const y = buf(1.1);
-      put(y, hit('odaiko2', 0, 2, 1.1), 0, 1);
-      put(y, tone(0.3, (t) => 55 + 190 * Math.exp(-t / 0.03), decay(0.1)), 0, 0.9);
+      put(y, hit('odaiko2', 0, 2, 1.1), 0, 0.8);
+      put(y, hit('chudaiko', 0, 3, 0.6), 0, 1.1);
+      put(y, hit('clap', 1, 0, 0.3), 0, 0.5);
+      put(y, tone(0.3, (t) => 160 + 340 * Math.exp(-t / 0.03), decay(0.08), (p) => Math.tanh(3 * Math.sin(p))), 0, 0.6);
       put(y, tone(0.1, (t) => 500 + 1300 * Math.min(1, t / 0.035), decay(0.024, 0.001)), 0, 0.8);
       put(y, air(0.7, 'bandpass', (t) => 3200 * Math.exp(-t / 0.3) + 500, 0.8, (t) => Math.min(1, t / 0.03) * Math.exp(-t / 0.17), 3), 0.02, 0.7);
       return fadeOut(y, 0.2);
