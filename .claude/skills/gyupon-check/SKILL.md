@@ -8,6 +8,8 @@ description: Full check of the gyupon repository before a commit or a release (t
 Run from the repository root. Prefix long commands with `nice -n 10`; at most 4 processes at once.
 
 1. After every change (seconds): `npm run typecheck && npm test && npm run bots`
+   - after a change of the rules or a night stage also `nice -n 15 npm run bots:stages -- --jobs=6` (minutes; `--only=^n2_5` for one).
+     48 games cannot tell 62% from 70%: decide about ropes on 200 new seeds
 2. Before every commit that touches the shell or the game (about a minute): `npm run smoke`
    - one size or test only: `npx playwright test --project=webkit-375x549 -g "words of the title"`
      (it tests `dist/`: build first; `TEST_SHARD=1 ... --shard=1/2` and `TEST_SHARD=2 ... --shard=2/2` can run at the same time)
@@ -15,6 +17,7 @@ Run from the repository root. Prefix long commands with `nice -n 10`; at most 4 
    `.scratch/shots/<engine>/sheet.png`. New scenes go into `tools/scenes.mjs`.
 4. After new words or a change of a letter size: `npm run build && node tools/hitch.mjs --speed=8` (a letter
    painted during a game costs a frame; all strings live in `src/game/words.ts`).
+   Then `node tools/moments.mjs` and `node tools/firsts.mjs --bot=none` (frames at first appearances; with a bot its thinking shows up as long frames)
 5. After a change in `tools/audio/`: `npm run audio` (or `npm run audio -- sfx`), then
    `npm run audio:check && npm run audio:proof`. Commit `public/audio/` and
    `src/audio/manifest.json` together. The numbers do not replace listening.

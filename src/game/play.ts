@@ -974,11 +974,11 @@ export class Play {
     const { s, host } = this;
     const { cast } = host.art();
     const base = s.H - 74;
-    const boss = s.props.find((p) => p.t === 'boss'), key = boss && BOSS_ART[(boss.need ?? 'colour') as keyof typeof BOSS_ART];
+    const boss = s.cfg.pieces?.find((p) => p.t === 'boss'), key = boss && BOSS_ART[(boss.need ?? 'colour') as keyof typeof BOSS_ART];
     if (key) {
-      // the beaten boss takes a bow behind them
+      // the beaten boss takes a bow behind them (the finale has cleared the pieces, the stage still knows them)
       const u = clamp((age - 0.2) * 2.6, 0, 1);
-      host.art().pieces.draw(ctx, `${key}-win`, W / 2, base - 96 + (1 - u * (2 - u)) * 300 - Math.abs(Math.sin(t * 5)) * 14 * u, 1.35, Math.sin(t * 5) * 0.09);
+      host.art().pieces.draw(ctx, `${key}-win`, W / 2, base - 136 + (1 - u * (2 - u)) * 300 - Math.abs(Math.sin(t * 5)) * 14 * u, 1.35, Math.sin(t * 5) * 0.09);
     }
     for (let i = 0; i < 4; i++) {
       const u = clamp((age - i * 0.05) * 3.2, 0, 1), r = 50, up = base + (1 - u * (2 - u)) * 220;

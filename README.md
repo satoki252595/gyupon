@@ -1,11 +1,13 @@
 # ぎゅーぽん！ (gyupon)
 
 Draw a loop at a night festival: the colour with the fewest in it flies out, and friends it meets
-fly along. One festival of 82 seconds, three stages, a guided practice. For phones, upright.
+fly along. One festival of 82 seconds, 27 stages on a road through three nights, a guided practice. For phones, upright.
 
-- `src/sim/`: the rules. `core.ts` and `players.ts` (bots) are taken over from the design by
-  `tools/port-core.mjs`, never edited; `tests/parity.test.ts` proves it. `forecast.ts` draws the future.
-- `src/game/`: `main.ts` (screens, saving), `play.ts` (a running game), `hud.ts`, `guide.ts`, `shouts.ts`.
+- `src/sim/`: the rules. `core.ts`, `stages.ts` (the 24 night stages) and the bots are
+  written by `tools/port-core.mjs` from `tests/design/`: edit there, never here; `tests/parity.test.ts` proves it. `forecast.ts` draws the future.
+- `src/game/`: `main.ts` (screens, saving), `play.ts` (a running game), `hud.ts`, `guide.ts` (preview, hints),
+  `shouts.ts`, `board.ts` (pieces of the night stages), `path.ts` (the map), `stages.ts` (what opens what),
+  `rehearse.ts` (draws everything once, unseen, so that nothing stalls the first time).
 - `src/art/`: cast, effects, letters and backgrounds, painted in code (Canvas 2D).
 - `src/shell/`: everything a phone needs. The title of the game is `title` in `game.config.json`.
 
@@ -21,7 +23,9 @@ npm run build && npm run serve     # production build on http://localhost:8080
 | `npm run typecheck`, `npm test` | strict TypeScript, unit tests, purity of `src/sim/` |
 | `npm run smoke` | production build in WebKit and Chromium at 375x549, 402x714, 440x796 |
 | `npm run bots`, `npm run bots:selftest` | bot games against `tools/bots/gates.json` |
+| `npm run bots:stages` | every night stage at three heights: the noisy human clears it, lazy habits do not |
 | `node tools/hitch.mjs` | what would stall a first game: letters painted late, pixels read back, long frames |
+| `node tools/moments.mjs`, `node tools/firsts.mjs` | frame times where they stalled once: practice, last bow, result; first seconds of each night stage |
 | `npm run shots` | labelled screenshots (`tools/scenes.mjs`) into `.scratch/shots/` |
 | `npm run frametime` | frame times with a slowed CPU |
 | `npm run audio`, `audio:check`, `audio:proof` | render the sound, check the files, measure the mix |

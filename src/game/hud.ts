@@ -132,7 +132,7 @@ export class HudState {
     if (n <= 0) return;
     const last = this.pays.at(-1);
     if (last && last.t < 0.12) { last.n += n; return; } // twins land together
-    this.pays.push({ n, x: Math.max(70, Math.min(W - 70, x)), y: Math.max(170, Math.min(H - 40, y + 46)), t: 0 }); // under the ×N, which stands above the flyer
+    this.pays.push({ n, x: Math.max(70, Math.min(W - 70, x)), y: y - 74 > 150 ? Math.min(H - 60, y - 74) : Math.min(H - 40, y + 46), t: 0 }); // over the ×N, so it need not cross it on the way up; near the score under it
   }
   finale(): void {
     this.shown = this.due += this.pays.reduce((n, p) => n + p.n, 0);
