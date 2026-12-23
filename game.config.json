@@ -1,0 +1,11 @@
+{
+  "id": "gyupon",
+  "prefix": "gyupon-",
+  "title": "ぎゅーぽん！",
+  "shortName": "ぎゅーぽん",
+  "description": "おまつりの よるの アクションゲーム。ゆびで わを かいて、ぎゅっと しぼって、ぽん！",
+  "backdrop": "#1b1440",
+  "themeColor": "#1b1440",
+  "publicBase": "/gyupon/",
+  "testPort": 4181
+}
