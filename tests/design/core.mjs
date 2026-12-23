@@ -30,6 +30,7 @@ export const T = {
   runTime: 76,
   finaleWait: 5,
   feverStreak: 4, feverTime: 7, feverRest: 10, feverCharge: 1.2,
+  firstLamps: 3, firstFeverTime: 5,   // festival: the FIRST fever needs 3 shots that caught a friend, in any order
   charges: 3, chargeTime: 3.2, refund: 5,   // festival: 3 ropes; one comes back every chargeTime s, or at once after a shot that gathered `refund` friends
   pow: 0.7,                   // score uses multiplier ^ pow, so one lucky x999 does not decide the run
   streakNeed: 2, streakMax: 9,  // いきおい: shots in a row that gathered streakNeed friends multiply the score
@@ -137,7 +138,7 @@ export function createGame(seed = 1, mode = 'run', opts = {}) {
     fever: 0, feverRest: 0, fevers: 0,
     path: null, len: 0, drawing: false, spent: false, pointer: null,
     spawnT: 0, finaleT: 0, finaleShot: false, overT: 0, ev: [],
-    finaleMult: 3, bestMult: 1, loopsLeft: (cfg.loops || 0) + (cfg.moveBell ? Math.round((Math.sqrt((A.y1 - A.y0) / (A.x1 - A.x0 + 94)) - 1) * 20) : 0), peak: [], /* more loops on tall phones: bells are farther apart */ shots: 0, ties: 0, ropes: T.charges, ropeT: 0, good: 0, streak: 0, first: mode === 'run' || mode === 's1', thorns: [], thornWait: 0,
+    finaleMult: 3, bestMult: 1, loopsLeft: (cfg.loops || 0) + (cfg.moveBell ? Math.round((Math.sqrt((A.y1 - A.y0) / (A.x1 - A.x0 + 94)) - 1) * 20) : 0), peak: [], /* more loops on tall phones: bells are farther apart */ shots: 0, ties: 0, ropes: T.charges, ropeT: 0, good: 0, streak: 0, lamps: 0, first: mode === 'run' || mode === 's1', thorns: [], thornWait: 0,
   };
   for (let i = 0; i < 4; i++) rnd(s);
   if (mode === 'tut') { s.lesson = opts.lesson || 0; s.tutWait = 0; s.tutOk = false; scene(s); }
@@ -370,8 +371,11 @@ function finishVol(s, vol) {
     const g = s.cfg.goal;
     if (vol.mult >= (g?.type === 'combo' ? g.mult : 16)) s.combos++;
     s.peak.push(vol.mult);
-    if (s.streak >= T.feverStreak && s.fever <= 0 && s.feverRest <= 0 && s.phase === 'play') {
-      s.fever = T.feverTime; s.fevers++; s.ev.push({ t: 'fever' });
+    // the first fever of a festival: lanterns that never go out. Later ones need the streak.
+    const first = s.mode === 'run' && s.fevers === 0;
+    if (first && vol.joins >= 1 && s.lamps < T.firstLamps) { s.lamps++; s.ev.push({ t: 'lamp', n: s.lamps }); }
+    if ((first ? s.lamps >= T.firstLamps : s.streak >= T.feverStreak) && s.fever <= 0 && s.feverRest <= 0 && s.phase === 'play') {
+      s.fever = first ? T.firstFeverTime : T.feverTime; s.fevers++; s.ev.push({ t: 'fever' });
     }
   }
   if (s.mode === 'tut') { s.tutOk = vol.joins >= LESSONS[s.lesson].need; s.tutWait = 1.1; if (!s.tutOk) s.ev.push({ t: 'tutMiss' }); }

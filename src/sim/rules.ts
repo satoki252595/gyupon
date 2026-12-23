@@ -102,6 +102,8 @@ export interface State {
   bells: number;
   fever: number;
   fevers: number;
+  /** Festival, before its first fever: lanterns lit so far, 0..T.firstLamps. */
+  lamps: number;
   path: Point[] | null;
   len: number;
   drawing: boolean;
@@ -155,7 +157,7 @@ export const DT = core.DT as number;
 /** Radius of a creature in the rules. */
 export const R = core.R as number;
 export const T = core.T as unknown as Tuning & {
-  crowd: number; finaleMin: number; finaleWait: number; feverTime: number; charges: number; chargeTime: number; feverCharge: number;
+  crowd: number; finaleMin: number; finaleWait: number; feverTime: number; firstLamps: number; firstFeverTime: number; charges: number; chargeTime: number; feverCharge: number;
   rescue: number; streakMax: number; streakNeed: number; feverStreak: number; bigN: number; radius: number; radiusBig: number;
   bankMul: number; bankMax: number; joinMul: number; maxRecruits: number; multCap: number; dizzyTime: number; bunchTime: number;
 };
