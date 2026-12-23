@@ -4,7 +4,8 @@
  * cream, gold and plum; what belongs to a friend wears that friend's colour AND its face.
  * One unit is one px of the world, (0,0) the middle of the piece in the rules.
  */
-import { Atlas } from './atlas';
+import { Atlas, measure } from './atlas';
+import type { PieceKind } from '../sim/rules';
 import { CAST } from './cast';
 
 type Ctx = CanvasRenderingContext2D;
@@ -198,8 +199,58 @@ const P: Record<string, (g: Ctx) => void> = {
 };
 for (let c = 0; c < 4; c++) { P[`tag-${c}`] = (g) => tag(g, c); P[`lamp-${c}`] = (g) => lantern(g, c, false); P[`lit-${c}`] = (g) => lantern(g, c, true); }
 export const PIECE_ART = Object.keys(P);
+/** The pictures that these pieces of a board need. */
+export function artOf(pieces: readonly { t: PieceKind; c?: number; need?: string }[] = []): string[] {
+  const out = new Set<string>(), add = (...k: string[]): void => k.forEach((x) => out.add(x));
+  for (const p of pieces) {
+    if (p.t === 'balloon') add('balloon', 'balloon-scared');
+    else if (p.t === 'drum') add('drum', 'drum-hit');
+    else if (p.t === 'gate') add('post', `tag-${p.c ?? -1}`, 'tag--1');
+    else if (p.t === 'sleeper') add('cushion', 'nightcap', 'zzz');
+    else if (p.t === 'lantern') for (let c = 0; c < 4; c++) add(`lamp-${c}`, `lit-${c}`);
+    else if (p.t === 'mikoshi') add('mikoshi', 'bird', 'home');
+    else if (p.t === 'boss') { const b = BOSS_ART[(p.need ?? 'colour') as keyof typeof BOSS_ART]; add(b, `${b}-win`, ...(b === 'ghost' ? ['ghost-nya'] : [])); }
+  }
+  return [...out];
+}
 /** The picture of each boss, by what it asks for. */
 export const BOSS_ART = { colour: 'daruma', bounce: 'ghost', pal: 'thunder' } as const;
+
+/** Room of each picture [x, y, w, h], from `__dbg.boxes()`: measuring it on a phone would read pixels back. */
+const BOXES: Record<string, readonly [number, number, number, number]> = {
+  'balloon': [-24, -52, 48, 76],
+  'balloon-scared': [-24, -52, 48, 76],
+  'drum': [-30, -30, 60, 67],
+  'drum-hit': [-30, -30, 60, 67],
+  'post': [-12, -51, 24, 60],
+  'tag--1': [-12, -13, 24, 26],
+  'cushion': [-41, -16, 82, 36],
+  'nightcap': [-22, -24, 59, 37],
+  'zzz': [-18, -28, 42, 45],
+  'mikoshi': [-50, -39, 100, 67],
+  'bird': [-22, -16, 39, 28],
+  'home': [-39, -35, 78, 64],
+  'daruma': [-48, -49, 96, 96],
+  'daruma-win': [-48, -49, 96, 96],
+  'ghost': [-45, -49, 90, 92],
+  'ghost-nya': [-45, -49, 90, 105],
+  'ghost-win': [-45, -49, 90, 92],
+  'thunder': [-51, -57, 102, 104],
+  'thunder-win': [-51, -57, 102, 104],
+  'tag-0': [-12, -13, 24, 26],
+  'lamp-0': [-25, -35, 50, 61],
+  'lit-0': [-25, -35, 50, 61],
+  'tag-1': [-12, -13, 24, 26],
+  'lamp-1': [-25, -35, 50, 61],
+  'lit-1': [-25, -35, 50, 61],
+  'tag-2': [-12, -13, 24, 26],
+  'lamp-2': [-25, -35, 50, 61],
+  'lit-2': [-25, -35, 50, 61],
+  'tag-3': [-12, -13, 24, 26],
+  'lamp-3': [-25, -35, 50, 61],
+  'lit-3': [-25, -35, 50, 61],
+};
+const ROOMS = Object.fromEntries(Object.entries(BOXES).map(([k, [x, y, w, h]]) => [k, { x, y, w, h }]));
 
 export class Pieces {
   readonly atlas = new Atlas('pieces', 1024);
@@ -207,8 +258,23 @@ export class Pieces {
   constructor(scale: number) {
     this.scale = Math.min(2.6, scale * 1.12);
   }
-  prewarm(): void {
-    for (const k of PIECE_ART) this.atlas.get(k, this.scale, BOX, P[k]!);
+  /** Pictures still to be painted for the stage that begins. */
+  private todo: string[] = [];
+  /** Only these from now on; the pictures of the last stage are thrown away. */
+  only(list: string[]): void {
+    if (this.atlas.keys().length) this.atlas.clear();
+    this.todo = [...list];
+  }
+  /** Paint `n` of them, and show a corner of the sheet so that the work is done now. */
+  work(ctx: Ctx, n: number): void {
+    if (!this.todo.length) return;
+    for (const k of this.todo.splice(0, n)) this.atlas.get(k, this.scale, ROOMS[k] ?? BOX, P[k]!, k in ROOMS);
+    for (const c of this.atlas.fresh()) ctx.drawImage(c, 0, 0, 2, 2, 0, 0, 2, 2);
+  }
+  /** The room of every picture, as BOXES has it: ask again when one is changed. */
+  measure(): Record<string, number[]> {
+    const up = (v: number): number => Math.ceil(v);
+    return Object.fromEntries(PIECE_ART.map((k) => { const b = measure(P[k]!, BOX), x = -up(-b.x), y = -up(-b.y); return [k, [x, y, up(b.x + b.w) - x, up(b.y + b.h) - y]]; }));
   }
   /** `k`: size, 1 = as large as the rules have it. */
   draw(ctx: Ctx, what: string, x: number, y: number, k = 1, rot = 0, sx = 1, sy = 1): void {
@@ -216,7 +282,7 @@ export class Pieces {
     ctx.translate(x, y);
     if (rot) ctx.rotate(rot);
     ctx.scale(k * sx, k * sy);
-    this.atlas.draw(ctx, what, this.scale, BOX, P[what]!);
+    this.atlas.draw(ctx, what, this.scale, ROOMS[what] ?? BOX, P[what]!, what in ROOMS);
     ctx.restore();
   }
 }

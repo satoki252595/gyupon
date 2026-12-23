@@ -68,11 +68,10 @@ export class Paints {
       const guests = new Guests(scale);
       const pieces = new Pieces(scale);
       const text = new FestText(scale);
-      for (const n of ['cast-small', 'cast-big', 'guests', 'pieces', 'text']) this.repaints.release(n);
-      for (const a of [...cast.atlases, guests.atlas, pieces.atlas, text.atlas]) this.repaints.adopt(a);
+      for (const n of ['cast-small', 'cast-big', 'guests', 'pieces', 'text', 'text-near', 'text-logo']) this.repaints.release(n);
+      for (const a of [...cast.atlases, guests.atlas, pieces.atlas, ...text.sheets]) this.repaints.adopt(a);
       cast.prewarm();
       guests.prewarm();
-      pieces.prewarm();
       this.art = { ...this.art, cast, guests, pieces, text, fx: this.fx };
       this.bgKey = '';
     }

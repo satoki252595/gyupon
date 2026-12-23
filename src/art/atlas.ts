@@ -25,7 +25,7 @@ let scratch: CanvasRenderingContext2D | null = null;
 let eye: CanvasRenderingContext2D | null = null;
 
 /** Smallest box around what `paint` inks, inside `box`, in its units. */
-function measure(paint: Paint, box: Box): Box {
+export function measure(paint: Paint, box: Box): Box {
   const N = 160;
   scratch ??= Object.assign(document.createElement('canvas'), { width: N, height: N }).getContext('2d', { willReadFrequently: true })!;
   const g = scratch;
@@ -82,6 +82,9 @@ export class Atlas implements SelfHealing {
 
   has(key: string): boolean {
     return this.map.has(key);
+  }
+  peek(key: string): Piece | undefined {
+    return this.map.get(key);
   }
 
   /**

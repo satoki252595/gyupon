@@ -8,7 +8,7 @@ import { easyHint, fromThumb, lessonHint, partOf, placeBadge } from './guide';
 import { STAGE_ORDER, starsOf } from './stages';
 import { createSave } from '../shell/save';
 import { packState, saveOptions, unpackState } from './save';
-import { titleLines } from './screens';
+import { titleLines } from './words';
 import { Shouts, type Shout } from './shouts';
 import { solveView } from './view';
 

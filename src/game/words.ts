@@ -5,7 +5,8 @@
  */
 import { CAST } from '../art/cast';
 import type { TextStyle } from '../art/text';
-import { RANKS, T } from '../sim/rules';
+import { GAME } from '../shell';
+import { STAGES, T, type PieceKind, type StageMode } from '../sim/rules';
 import { lineOf, nameOf, NIGHTS, STAGE_ORDER, tipOf, titleOf } from './stages';
 
 /** Explained with a full card once in the life of a save. */
@@ -20,6 +21,8 @@ export interface CardText {
   /** Said on the small plate when the card is not due; none = the picture says enough. */
   short?: string;
 }
+/** Width of the world (view.ts has it too, but draws). */
+const W = 375;
 const GREY = '#b9a9dd', RED = '#ff8a8a', GOLD = '#ffd23f';
 const throwIt = (name: string): string => `${name}を ぶつけよう`;
 
@@ -55,7 +58,6 @@ export const SHOUTS = {
   lamp2: say('あと 1かいで まつりだ！', 30, 'pink'),
   /** Two small words that say what a thing costs or brings. */
   help: say('おまけの なわ！', 40, 'gold'),
-  almost: say('あと 1かいで まつりだ！', 30, 'pink'),
   finger: say('ゆびで ぐるっと', 30, 'gold'),
   bank: say('かべドン！', 34, 'sky'),
   all: say('いっせい！', 44, 'pink'),
@@ -106,72 +108,115 @@ export const CARD_SIZE = 31, CARD_SUB = 19, CARD_W = 292, PLATE_SIZE = 30;
 /** Size and room of the second line of a shout. */
 export const subSize = (size: number): number => Math.max(24, size * 0.5);
 
+/** 「ぎゅーぽん！」 in two lines, whatever the title will be. */
+export function titleLines(title = GAME.title): [string, string] {
+  const c = [...title], m = Math.ceil(c.length / 2);
+  return [c.slice(0, m).join(''), c.slice(m).join('')];
+}
+
 /** Letters to have ready: `str` at `size` in `style`, shrunk to `maxW` as when it is drawn. */
 export interface Word { str: string; size: number; style: TextStyle; maxW?: number; to?: number }
 
-/** What a game may say, the first needs first. `to`: also every size up to this one. */
-export function gameWords(W: number): Word[] {
+type Add = (str: string, size: number, style: TextStyle, maxW?: number, to?: number) => void;
+const N = '0123456789';
+/** Collect words. */
+function list(fill: (add: Add, card: (title: string, sub: string) => void, shout: (s: ShoutText) => void) => void): Word[] {
   const out: Word[] = [];
-  const add = (str: string, size: number, style: TextStyle, maxW?: number, to?: number): void => void out.push({ str, size, style, ...(maxW ? { maxW } : {}), ...(to ? { to } : {}) });
+  const add: Add = (str, size, style, maxW, to) => void out.push({ str, size, style, ...(maxW ? { maxW } : {}), ...(to ? { to } : {}) });
   const card = (title: string, sub: string): void => { add(title, CARD_SIZE, 'gold', CARD_W); if (sub) add(sub, CARD_SUB, 'white', CARD_W); };
-  const N = '0123456789';
-  for (const c of Object.values(LESSON_CARDS)) card(c.title, c.sub);
-  for (const [a, b] of LESSON_TEXT) { add(a, 27, 'white', 214); add(b, 28, 'gold', 306); }
-  for (const s of Object.values(HELLO)) add(s, HELLO_SIZE, 'white');
+  const shout = (s: ShoutText): void => { add(s.str, s.size, s.style, W - 30); if (s.sub) add(s.sub, subSize(s.size), 'white', W - 36); };
+  fill(add, card, shout);
+  return out;
+}
+
+/** What every game says and counts: painted at the title, and kept. */
+export const baseWords = (): Word[] => list((add, _card, shout) => {
   add(`${N},×+`, 18, 'white', undefined, 48); // score, ropes, the lantern
-  for (const c of Object.values(CARDS)) {
-    card(c.title, c.sub);
-    if (c.short) add(c.short, PLATE_SIZE, 'gold', W - 60);
-  }
-  CAST.forEach((_, i) => { add(subFor(i), CARD_SUB, 'white', CARD_W); card(newcomer(i), ''); add(newcomer(i), PLATE_SIZE, 'gold', W - 60); });
-  add(OWN_BELL, CARD_SUB, 'white', CARD_W);
-  for (const s of Object.values(SHOUTS) as ShoutText[]) {
-    add(s.str, s.size, s.style, W - 30);
-    if (s.sub) add(s.sub, subSize(s.size), 'white', W - 36);
-  }
+  for (const k of ['bank', 'all', 'smash', 'bunch', 'bigger', 'goal'] as const) shout(SHOUTS[k]);
   add(`+,${N}`, PAID[0], 'gold', undefined, PAID[1]);
-  for (const m of STAGE_ORDER) {
-    add(lineOf(m), GOAL_SIZE, 'gold', W - 30);
-    add(nameOf(m), NAME_SIZE, 'white', W - 60);
-    card(titleOf(m), tipOf(m));
-  }
   // numbers that grow: on the leader, on the badge, of a great shot, of the finale
-  add(`×${N}`, 22, 'gold', undefined, 56);
+  add(`+×${N}`, 22, 'gold', undefined, 56);
   add(`×${N}`, 16, 'pink', undefined, 33);
   add(`×${N}`, 50, 'pink', undefined, 66);
-  add(`+${N}`, 22, 'gold');
   add(`${N}ひき！`, 42, 'gold');
   add(`${N}ひき！`, 60, 'pink');
   add(`${N}ひき！`, 66, 'gold');
-  add('ぜんぶ ぽーん！', 35, 'white');
   add(`${N}ひき！`, 28, 'gold');
+  add('ぜんぶ ぽーん！', 35, 'white');
+  add(`${N},`, 40, 'white', undefined, 66);
   add(`${N}ひき → `, 24, 'white');
   add(`${N} /`, 25, 'white');
   add(`×${N}  おおい=`, 23, 'red');
+  add(`×${N}`, 22, 'red');
   add('=', 20, 'red');
   add('=', 28, 'red');
   add('おおきく かこんで！', 46, 'gold');
   add('ぽーん', 22, 'gold');
   add('ぎゅっ', 20, 'white');
   add('まってね', 18, 'white');
-  add('あと', 18, 'white');
   add('→', 22, 'white', undefined, 26);
+});
 
+/** A thing that can happen here explains itself: in full when it has not yet, on the plate after that. */
+function cards(told: Told, keys: CardKey[], add: Add, card: (title: string, sub: string) => void): void {
+  for (const k of keys) {
+    const c = CARDS[k];
+    if (!told[k]) {
+      card(c.title, c.sub);
+      if (k === 'giant' || k === 'giantHit') CAST.forEach((_, i) => add(subFor(i), CARD_SUB, 'white', CARD_W));
+    }
+    if (c.short) add(c.short, PLATE_SIZE, 'gold', W - 60);
+  }
+}
+const MISTAKES: CardKey[] = ['none', 'tickle', 'crowd', 'tie'];
+
+/** A festival, and before the first one the practice. */
+export const festivalWords = (told: Told, taught: boolean, hello = !taught): Word[] => list((add, card, shout) => {
+  if (!taught) {
+    for (const [a, b] of LESSON_TEXT) { add(a, 27, 'white', 214); add(b, 28, 'gold', 306); }
+    for (const c of Object.values(LESSON_CARDS)) card(c.title, c.sub);
+    shout(SHOUTS.finger); shout(SHOUTS.taught);
+  }
+  if (hello) for (const s of Object.values(HELLO)) add(s, HELLO_SIZE, 'white');
+  for (const k of ['start', 'lamp2', 'bell', 'fever', 'giant', 'giantBig'] as const) shout(SHOUTS[k]);
+  if (!told.lamp) shout(SHOUTS.lamp1);
+  cards(told, [...MISTAKES, 'norope', 'nopal', 'chestnut', 'giant', 'giantHit', 'bell', 'parade'], add, card);
+  if (!told.parade) card(newcomer(3), '');
+  add(newcomer(3), PLATE_SIZE, 'gold', W - 60);
+  add('あと', 18, 'white');
+});
+
+const PIECE_SHOUTS: Partial<Record<PieceKind, (keyof typeof SHOUTS)[]>> = { balloon: ['balloon'], drum: ['drum'], gate: ['gate'], sleeper: ['wake'], lantern: ['light'], mikoshi: ['push', 'arrive'], boss: ['bossHit', 'bossNo'] };
+/** What the pieces of a board say. */
+export const pieceWords = (kinds: PieceKind[]): Word[] => list((_add, _card, shout) => { for (const k of new Set(kinds)) for (const s of PIECE_SHOUTS[k] ?? []) shout(SHOUTS[s]); });
+
+/** One stage: first what it says at its start. `met`: its card was shown before. */
+export const stageWords = (m: StageMode, told: Told, met: boolean, bonus: number, hello: boolean): Word[] => list((add, card, shout) => {
+  const g = STAGES[m], has = (e: string): boolean => g.events.includes(e);
+  add(lineOf(m), GOAL_SIZE, 'gold', W - 30);
+  add(nameOf(m), NAME_SIZE, 'white', W - 60);
   add(`なわは +${N}ほん`, 24, 'white');
-  // the map
+  if (bonus) shout(SHOUTS.help);
+  if (hello) add(HELLO.streak, HELLO_SIZE, 'white');
+  if (!met) card(titleOf(m), tipOf(m));
+  add('あと', 18, 'white');
+  add(`×${N}`, 18, 'gold');
+  shout(SHOUTS.bunchCost);
+  if (g.goal?.type === 'twin') shout(SHOUTS.twin);
+  if (has('giant')) { shout(SHOUTS.giant); shout(SHOUTS.giantBig); }
+  if (has('bell') || g.moveBell) shout(SHOUTS.bell);
+  if (has('bell') && !told.bell) add(OWN_BELL, CARD_SUB, 'white', CARD_W);
+  cards(told, [...MISTAKES, 'nopal', ...(g.thorns ? ['chestnut' as const] : []), ...(has('giant') ? ['giant' as const, 'giantHit' as const] : []), ...(has('bell') ? ['bell' as const] : []), ...(has('parade') ? ['parade' as const] : [])], add, card);
+  if (g.colorsLater) add(newcomer(g.colorsLater - 1), PLATE_SIZE, 'gold', W - 60);
+}).concat(pieceWords((STAGES[m].pieces ?? []).map((p) => p.t)));
+
+/** The logo of the home screen, painted again while the result or the map is looked at. */
+export const logoWords = (): Word[] => list((add) => { const [a, b] = titleLines(); add(a, 76, 'gold'); add(b, 87, 'pink'); });
+
+export const mapWords = (): Word[] => list((add) => {
+  for (const m of STAGE_ORDER) { add(nameOf(m), 17, 'white', 190); add(nameOf(m), 17, 'dim', 190); }
+  for (const n of NIGHTS) add(n, 22, 'gold');
   add('みちゆき', 30, 'gold');
   add('つぎへ', 17, 'white');
-  for (const n of NIGHTS) add(n, 22, 'gold');
-  for (const m of STAGE_ORDER) { add(nameOf(m), 17, 'white', 190); add(nameOf(m), 17, 'dim', 190); }
   add(`${N}/`, 17, 'white', undefined, 24);
-  // the result: it opens at once, so its letters must be there
-  for (const s of ['おしまい！', 'クリア！', 'おしい！', 'ざんねん…']) { add(s, 57, 'gold', W - 130); add(s, 57, 'sky', W - 130); }
-  add(`${N},`, 40, 'white', undefined, 66);
-  for (const [, r] of RANKS) { add(r, 34, 'pink', W - 60, 39); add(`「${r}」まで あと ${N},`, 13, 'dim', W - 36, 21); }
-  for (const s of ['しんきろく！', 'いちばん うえの くらい！']) add(s, 24, 'gold', W - 36, 31);
-  add(`さいこうまで あと ${N},`, 13, 'white', W - 36, 21);
-  add(`あと ${N},ひきほんかいこ`, 40, 'gold', W - 50, 58);
-  add(`${N} /ひき`, 24, 'white');
-  for (const s of ['なわを つかいきった', 'じかん ぎれ', `なわを ${N}ほん のこすと`]) add(s, 13, 'white', W - 40, 21);
-  return out;
-}
+}).concat(logoWords());

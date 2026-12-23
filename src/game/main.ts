@@ -17,7 +17,8 @@ import { Rehearsal } from './rehearse';
 import { Sounds } from './sound';
 import { after, helpRopes, isStage, PASS_AFTER, STAGE_ORDER, starsOf, starSum } from './stages';
 import { Paints, solveView, W, type View } from './view';
-import { gameWords, SHOUTS } from './words';
+import { artOf } from '../art/pieces';
+import { baseWords, festivalWords, mapWords, SHOUTS, stageWords } from './words';
 
 type Screen = 'title' | 'menu' | 'map' | 'play' | 'result';
 /** `__dbg` numbers of the modes. */
@@ -29,7 +30,7 @@ class Gyupon implements Game {
   private readonly app: App<SaveData>;
   private readonly paints: Paints;
   private readonly sounds: Sounds;
-  private readonly prepaint = new Prepaint(() => gameWords(W));
+  private readonly prepaint = new Prepaint(baseWords);
   private readonly ui: screens.Buttons;
   private readonly path: Path;
   private readonly rehearsal: Rehearsal;
@@ -91,6 +92,13 @@ class Gyupon implements Game {
   }
 
   // ------------------------------------------------------------ screens
+  /** Have the letters of what comes next painted; those of the last screen go. */
+  private near(m: Mode | 'map'): void {
+    const d = this.app.save.data, { text } = this.paints.art;
+    if (m === 'map') this.prepaint.scene(text, m, mapWords);
+    else if (isStage(m)) { const r = d.stages[m]; this.prepaint.scene(text, m, () => stageWords(m, d.cards, !!(r?.met || r?.stars), helpRopes(r?.lost), !d.seen.streak)); }
+    else this.prepaint.scene(text, 'festival', () => festivalWords(d.cards, d.taught, !(d.seen.rope && d.seen.streak && d.seen.store)));
+  }
   private go(to: Screen): void {
     this.screen = to;
     this.later = null;
@@ -101,7 +109,7 @@ class Gyupon implements Game {
     this.path.hide();
     this.app.pauseButton.show(to === 'play');
     this.app.soundButton.show(to !== 'play');
-    if (to === 'play') this.app.quality.gap();
+    if (to === 'play') { this.app.quality.gap(); this.paints.art.text.logo.clear(); }
     else this.app.safeScreen();
   }
 
@@ -117,6 +125,7 @@ class Gyupon implements Game {
     this.play = null;
     this.go('menu');
     this.fit();
+    this.near('run');
     this.app.audio.music.play('title');
     this.app.audio.music.setIntensity(0);
     const open = d.open && d.open.core === CORE_ID ? d.open.s : null;
@@ -149,6 +158,8 @@ class Gyupon implements Game {
     this.play = null;
     this.go('map');
     this.fit();
+    this.near('map');
+    this.paints.art.pieces.only([]);
     this.app.audio.music.play('title');
     this.app.audio.music.setIntensity(0);
     this.path.show(d, this.view, at, (m) => this.tapped(() => this.begin(m)));
@@ -179,6 +190,7 @@ class Gyupon implements Game {
     const r = (this.app.save.data.stages[mode] ??= { stars: 0, best: 0 });
     s.bonus = helpRopes(r.lost);
     s.loopsLeft += s.bonus;
+    this.near(mode);
     this.enter(s);
     this.play!.welcome(mode, !r.met && !r.stars);
     r.met = true;
@@ -189,6 +201,8 @@ class Gyupon implements Game {
     this.go('play');
     this.view = solveView(this.rect, s.H);
     this.paintAll();
+    this.near(s.mode);
+    this.paints.art.pieces.only(artOf(s.cfg.pieces));
     this.play = new Play(s, this.host);
     this.app.save.data.open = null;
     this.app.audio.music.play('festival');
@@ -255,6 +269,7 @@ class Gyupon implements Game {
   resize(rect: GameRect): void {
     this.rect = rect;
     this.fit();
+    if (this.screen === 'title') this.near('run');
     if (!this.ui.el.hidden) this.measure();
   }
   /** A running game keeps its world; only its place on the screen changes. */
@@ -306,11 +321,14 @@ class Gyupon implements Game {
     // letters are painted while nobody plays; a very quick starter gets the rest in small bites
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    this.prepaint.run(a.text, this.screen === 'play' ? 1 : 4, ctx, this.screen === 'play' ? 3 : 16);
+    const calm = this.screen !== 'play' || this.age < 0.7, over = this.play?.s.phase === 'over';
+    this.prepaint.run(a.text, calm ? 4 : over ? 3 : 1, ctx, calm ? 16 : over ? 8 : 3);
+    a.pieces.work(ctx, 2);
+    a.text.budget = this.screen === 'play' || info.paused ? Infinity : 12;
     if (this.screen === 'play' && this.play) this.play.draw(ctx, this.view, px, alpha, info);
     else {
       const k = this.view.k * px, d = this.app.save.data;
-      if (this.screen !== 'result') this.rehearsal.run(ctx, a, this.view, px);
+      if (this.screen !== 'result' && this.prepaint.kept) this.rehearsal.run(ctx, a, this.view, px);
       ctx.setTransform(k, 0, 0, k, 0, 0);
       ctx.globalAlpha = 1;
       if (this.screen === 'title') screens.drawTitle(ctx, a, this.view, info.visualTime + 1, d.best);
@@ -398,7 +416,7 @@ class Gyupon implements Game {
     const { fx, cast, text, guests, pieces } = this.paints.art;
     return {
       screen: this.screen, core: CORE_ID, best: d.best, taught: d.taught, good: d.good, runs: d.runs, open: !!d.open, stages: d.stages,
-      view: this.view, sparks: fx.count(), prepainted: this.prepaint.ready, dropped: this.prepaint.dropped, rehearsed: this.rehearsal.done, letters: text.atlas.painted, letterBytes: text.atlas.bytes, paintBytes: [...cast.atlases, text.atlas, guests.atlas, pieces.atlas].reduce((n, x) => n + x.bytes, 0),
+      view: this.view, sparks: fx.count(), prepainted: this.prepaint.ready, dropped: this.prepaint.dropped, rehearsed: this.rehearsal.done, letters: text.painted, letterBytes: text.bytes, sheets: Object.fromEntries([...cast.atlases, ...text.sheets, guests.atlas, pieces.atlas].map((x) => [x.name, +(x.bytes / 1e6).toFixed(1)])), paintBytes: [...cast.atlases, ...text.sheets, guests.atlas, pieces.atlas].reduce((n, x) => n + x.bytes, 0),
       ...(s ? {
         mode: s.mode, t: s.t, step: s.step, phase: s.phase, win: s.win, score: s.score, pops: s.pops, herd: s.walkers.length, flyers: s.flyers.length, fever: s.fever,
         ropes: s.ropes, loopsLeft: s.loopsLeft, streak: s.streak, fevers: s.fevers, lamps: s.lamps, shown: Math.round(this.play!.hud.shown), paying: this.play!.hud.pays.length, stageRopes: s.bonus ?? 0, counting: this.play!.hud.counting, card: !!this.play!.shouts.now?.pic, seen: d.seen, cards: d.cards, hello: this.play!.hud.hello?.part ?? null, helping: this.play!.helping, finaleMult: s.finaleMult, bestMult: s.bestMult, lesson: s.lesson, goalLeft: goalLeft(s), drawing: s.drawing,
@@ -425,10 +443,12 @@ class Gyupon implements Game {
     /** Change the running state directly: finaleT, fever, score ... for pictures of rare moments. */
     poke: (patch: Partial<State>) => void (this.play && Object.assign(this.play.s, patch)),
     raw: () => this.play?.s,
+    /** What each piece of the board takes, measured: for BOXES in pieces.ts. */
+    boxes: () => this.paints.art.pieces.measure(),
     /** Letters painted so far, to see which came too late. */
-    letters: () => this.paints.art.text.atlas.keys(),
+    letters: () => this.paints.art.text.sheets.flatMap((s) => s.keys()),
     /** Paint all letters now, in one fixed order: where they lie on their page moves edges by a hair. */
-    settle: () => { const { text } = this.paints.art; text.atlas.clear(); this.prepaint.run(text, Infinity); },
+    settle: () => { const { text } = this.paints.art; text.sheets.forEach((s) => s.clear()); this.prepaint.run(text, Infinity); },
     /** Points of a loop that gives this result now: 'shot', 'giant', 'bank', 'tie', 'crowd', 'bunch', 'tickle', 'finale'. */
     find: (what: string) => (this.play ? findLoop(this.play.s, what) : null),
     data: (patch?: Partial<SaveData>) => { if (patch) { Object.assign(this.app.save.data, patch); this.app.save.write(); } return this.app.save.data; },

@@ -322,7 +322,7 @@ export function createCast(scale: number): Cast {
   const smallK = Math.min(2.2, (20 / 32) * scale * 1.2); // herd sizes
   const bigK = Math.min(5.2, (60 / 32) * scale); // title, finale, result
   const small = new Atlas('cast-small');
-  const big = new Atlas('cast-big', 2048);
+  const big = new Atlas('cast-big');
 
   function angleFor(name: string, t: number, mood: Mood, ph: number): number {
     const fast = mood === 'fly' ? 3 : mood === 'wow' || mood === 'angry' ? 2 : mood === 'squish' ? 2.6 : 1;

@@ -3,13 +3,12 @@
  * buttons over it (large, focusable, never cut off by the home bar).
  */
 import { drawRope, sunburst } from '../art/effects';
-import { GAME } from '../shell';
 import { goalLeft, RANKS, type Goal, type StageMode, type State } from '../sim/rules';
 import { fmt } from './hud';
 import { goalShare, stagePic } from './stage-pics';
 import { nameOf, starRopes, starsOf, tipOf } from './stages';
 import type { Art, View } from './view';
-import { TIP_SIZE } from './words';
+import { TIP_SIZE, titleLines } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 type P2 = readonly [number, number];
@@ -90,12 +89,6 @@ export class Buttons {
     }));
     this.el.hidden = false;
   }
-}
-
-/** 「ぎゅーぽん！」 in two lines, whatever the title will be. */
-export function titleLines(title = GAME.title): [string, string] {
-  const c = [...title], m = Math.ceil(c.length / 2);
-  return [c.slice(0, m).join(''), c.slice(m).join('')];
 }
 
 function wash(ctx: Ctx, a: Art, t: number): void {

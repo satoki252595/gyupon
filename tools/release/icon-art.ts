@@ -3,7 +3,7 @@ import { createCast } from '../../src/art/cast';
 import { createBackground, glowSprite } from '../../src/art/background';
 import { drawRope } from '../../src/art/effects';
 import { FestText } from '../../src/art/text';
-import { titleLines } from '../../src/game/screens';
+import { titleLines } from '../../src/game/words';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;

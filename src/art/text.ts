@@ -23,7 +23,8 @@ const STEPS = [42, 72, 100, 136, 230];
 /** A letter may be drawn this much larger than it was painted. The last step is for the logo. */
 const STRETCH = 0.87;
 const LAYERS = ['dark', 'key', 'face'] as const;
-const MAX_BYTES = 84e6;
+/** All three sheets together; reaching it would be a mistake in a word list. */
+const MAX_BYTES = 66e6;
 /** Room each layer needs around the em box, which holds every letter: [sides, above, below]. */
 const ROOM = [[21, 14, 31], [13, 13, 16], [8, 8, 11]] as const;
 /** Small letters in quiet colours do without the light outline. */
@@ -47,7 +48,16 @@ export interface TextOptions {
 }
 
 export class FestText {
+  /** Letters every game needs: they stay. */
   readonly atlas = new Atlas('text');
+  /** Letters of the screen that is on, or comes next: thrown away with it. */
+  readonly near = new Atlas('text-near');
+  /** The largest step, which only the logo needs: thrown away when a game starts. */
+  readonly logo = new Atlas('text-logo');
+  /** Where new letters go: only prepaint fills the sheet that stays. */
+  into: 'atlas' | 'near' = 'near';
+  /** So many letters may still be painted while this frame is drawn; the rest wait for the next. */
+  budget = Infinity;
   private readonly scale: number;
   private readonly widths = new Map<string, number>();
   private readonly ruler: Ctx;
@@ -138,8 +148,8 @@ export class FestText {
   }
 
   private glyph(ctx: Ctx, layer: number, ch: string, style: TextStyle, step: number, lined: boolean): void {
-    const p = this.piece(layer, ch, style, step, lined);
-    ctx.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, p.x, p.y, p.w, p.h);
+    const p = this.piece(layer, ch, style, step, lined, true);
+    if (p) ctx.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, p.x, p.y, p.w, p.h);
   }
 
   /** The box is known from the width of the letter; no pixels are read back. */
@@ -155,10 +165,19 @@ export class FestText {
 
   /** No room for letters that may never be needed. */
   get full(): boolean {
-    return this.atlas.bytes > MAX_BYTES - 5e6;
+    return this.bytes > MAX_BYTES - 5e6;
+  }
+  get bytes(): number {
+    return this.atlas.bytes + this.near.bytes + this.logo.bytes;
+  }
+  get painted(): number {
+    return this.atlas.painted + this.near.painted + this.logo.painted;
+  }
+  get sheets(): Atlas[] {
+    return [this.atlas, this.near, this.logo];
   }
 
-  private piece(layer: number, ch: string, style: TextStyle, step: number, lined: boolean): Piece {
+  private piece(layer: number, ch: string, style: TextStyle, step: number, lined: boolean, drawn = false): Piece | null {
     const id = ch + style + (lined ? 1 : 0);
     let ks = this.keys.get(id);
     if (!ks) {
@@ -166,8 +185,13 @@ export class FestText {
       this.keys.set(id, ks);
     }
     const key = ks[step * 3 + layer]!;
-    if (this.atlas.bytes > MAX_BYTES && !this.atlas.has(key)) this.atlas.clear(); // a safety net: the pages stay few
-    return this.atlas.get(key, STEPS[step]! / EM, this.box(ch, layer), (g) => {
+    // what stays has to be on the sheet that stays, even if the screen has painted it already
+    const had = this.atlas.peek(key) ?? this.logo.peek(key) ?? (this.into === 'near' ? this.near.peek(key) : undefined);
+    if (had) return had;
+    if (drawn && this.budget-- <= 0) return null;
+    if (this.bytes > MAX_BYTES) this.near.clear(); // a safety net: the pages stay few
+    const sheet = step === STEPS.length - 1 ? this.logo : this[this.into];
+    return sheet.get(key, STEPS[step]! / EM, this.box(ch, layer), (g) => {
       g.font = `800 ${EM}px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';

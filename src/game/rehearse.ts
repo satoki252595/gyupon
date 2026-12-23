@@ -4,13 +4,10 @@
  * programs of its graphics chip, pictures on their way to it, code that was never run) is then done
  * before anybody plays. One short scene per frame.
  */
-import { PIECE_ART } from '../art/pieces';
 import type { FrameInfo } from '../shell';
 import { createGame, step, type Mode, type State } from '../sim/rules';
 import { Play, type Host } from './play';
 import * as screens from './screens';
-import { stagePic } from './stage-pics';
-import { STAGE_ORDER } from './stages';
 import { W, type Art, type View } from './view';
 
 type Ctx = CanvasRenderingContext2D;
@@ -53,9 +50,6 @@ export class Rehearsal {
     const out: Scene[] = [];
     if (this.practice()) out.push(...this.show('tut', 46, 8));
     out.push(...this.show('run', 40, 8, (s) => { s.fever = 3; s.feverLen = 5; s.fevers = 1; s.lamps = 3; }));
-    // every piece and every card picture once
-    out.push((ctx, a) => PIECE_ART.forEach((p, i) => a.pieces.draw(ctx, p, 30 + (i % 7) * 50, 150 + Math.floor(i / 7) * 70, 0.7)));
-    for (let i = 0; i < STAGE_ORDER.length; i += 6) out.push((ctx, a) => STAGE_ORDER.slice(i, i + 6).forEach((m, j) => { ctx.save(); ctx.translate(187, 100 + j * 70); stagePic(a, m)(ctx, 1); ctx.restore(); }));
     // the result, won and lost
     for (const win of [true, false]) out.push((ctx, a, v, px) => {
       const s = createGame(3, 'run', { W, H: v.H });
