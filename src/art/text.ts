@@ -3,7 +3,7 @@
  * is painted once per style and size step and then drawn as a picture; painting three outlines
  * per letter and frame is what makes canvas text slow.
  */
-import { Atlas } from './atlas';
+import { Atlas, type Piece } from './atlas';
 
 type Ctx = CanvasRenderingContext2D;
 export const FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif';
@@ -18,10 +18,19 @@ const GRADS: Record<TextStyle, [string, string, string]> = {
   dim: ['#d9ccf5', '#d9ccf5', '#b9a9dd'],
 };
 const EM = 100;
-const BOX = { x: -95, y: -95, w: 190, h: 190 };
-/** Sizes the letters are painted in, device px. */
-const STEPS = [26, 40, 60, 90, 140, 210, 300];
+/** Sizes the letters are painted in, device px; at 136 just 25 of them fill a page. */
+const STEPS = [42, 66, 100, 136, 230];
+/** A letter may be drawn this much larger than it was painted. The last step is for the logo. */
+const STRETCH = 0.87;
 const LAYERS = ['dark', 'key', 'face'] as const;
+const MAX_BYTES = 56e6;
+/** Room each layer needs around the em box, which holds every letter: [sides, above, below]. */
+const ROOM = [[21, 14, 31], [13, 13, 16], [8, 8, 11]] as const;
+/** Small letters in quiet colours do without the light outline. */
+const isKeyed = (size: number, style: TextStyle): boolean => size >= 32 || (size >= 22 && style !== 'sky' && style !== 'white' && style !== 'dim');
+
+/** One letter to paint ahead of time; jobs of one `size` fill the pages without gaps. */
+export interface Job { size: number; paint: () => void }
 
 export interface TextOptions {
   style?: TextStyle;
@@ -33,6 +42,8 @@ export interface TextOptions {
   /** Seconds since it appeared: letters pop in one after the other. */
   age?: number;
   align?: 'center' | 'left' | 'right';
+  /** Paint the letters for this size, not for `size`: for words that swell for a moment. */
+  fix?: number;
 }
 
 export class FestText {
@@ -41,6 +52,7 @@ export class FestText {
   private readonly widths = new Map<string, number>();
   private readonly ruler: Ctx;
   private readonly keys = new Map<string, string[]>();
+  private readonly boxes = new Map<string, { x: number; y: number; w: number; h: number }>();
 
   /** `scale`: device px per unit of the canvas. */
   constructor(scale: number) {
@@ -66,8 +78,31 @@ export class FestText {
     return Math.min(maxW, this.width(str, size) + size * 0.34) / 2;
   }
 
+  private stepFor(size: number): number {
+    const px = size * this.scale;
+    const i = STEPS.findIndex((s) => s >= px * STRETCH);
+    return i < 0 ? STEPS.length - 1 : i;
+  }
+
+  /** What painting `str` ahead of time takes: one small job per letter and layer. */
+  jobs(str: string, size: number, style: TextStyle, maxW = 9999, to = size): Job[] {
+    const w = this.width(str, size) + size * 0.3;
+    if (w > maxW) { to *= maxW / w; size *= maxW / w; }
+    const out: Job[] = [];
+    const chars = new Set([...str].filter((c) => c !== ' '));
+    const done = new Set<string>();
+    // the outlines depend on the size as well: go through every size that changes something
+    for (const s of [size, 22, 30, 32, ...STEPS.map((q) => q / STRETCH / this.scale + 0.01), to].filter((s) => s >= size && s <= to).sort((a, b) => a - b)) {
+      const step = this.stepFor(s), keyed = isKeyed(s, style), lined = s >= 30, id = `${step}${keyed}${lined}`;
+      if (done.has(id)) continue;
+      done.add(id);
+      for (const ch of chars) for (let l = 0; l < 3; l++) if (l !== 1 || keyed) out.push({ size: step * 3 + (l ? 0 : 1), paint: () => void this.piece(l, ch, style, step, lined) });
+    }
+    return out;
+  }
+
   draw(ctx: Ctx, str: string, x: number, y: number, size: number, o: TextOptions = {}): number {
-    const { style = 'gold', maxW = 9999, t = 0, wave = 0, age = 9, align = 'center' } = o;
+    const { style = 'gold', maxW = 9999, t = 0, wave = 0, age = 9, align = 'center', fix } = o;
     let total = this.width(str, size);
     const pad = size * 0.3;
     if (total + pad > maxW) {
@@ -75,11 +110,7 @@ export class FestText {
       size *= k;
       total *= k;
     }
-    const px = size * this.scale;
-    let step = STEPS.length - 1;
-    for (let i = 0; i < STEPS.length; i++) if (STEPS[i]! >= px * 0.92) { step = i; break; }
-    const keyed = size >= 32 || (size >= 22 && style !== 'sky' && style !== 'white' && style !== 'dim');
-    const lined = size >= 30;
+    const like = fix ?? size, step = this.stepFor(like), keyed = isKeyed(like, style), lined = like >= 30;
     const left = align === 'left' ? x : align === 'right' ? x - total : x - total / 2;
     const chars = [...str];
     const k = size / EM;
@@ -107,13 +138,36 @@ export class FestText {
   }
 
   private glyph(ctx: Ctx, layer: number, ch: string, style: TextStyle, step: number, lined: boolean): void {
+    const p = this.piece(layer, ch, style, step, lined);
+    ctx.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, p.x, p.y, p.w, p.h);
+  }
+
+  /** The box is known from the width of the letter; no pixels are read back. */
+  private box(ch: string, layer: number): { x: number; y: number; w: number; h: number } {
+    const id = ch + layer;
+    let b = this.boxes.get(id);
+    if (!b) {
+      const adv = this.advance(ch), [side, above, below] = ROOM[layer as 0 | 1 | 2];
+      this.boxes.set(id, (b = { x: -(adv * 50 + side), y: -50 - above, w: adv * 100 + 2 * side, h: 100 + above + below }));
+    }
+    return b;
+  }
+
+  /** No room for letters that may never be needed. */
+  get full(): boolean {
+    return this.atlas.bytes > MAX_BYTES - 5e6;
+  }
+
+  private piece(layer: number, ch: string, style: TextStyle, step: number, lined: boolean): Piece {
     const id = ch + style + (lined ? 1 : 0);
     let ks = this.keys.get(id);
     if (!ks) {
       ks = STEPS.flatMap((_, s) => LAYERS.map((name) => `${s}${name}${name === 'dark' ? '' : name === 'key' ? (style === 'white' || style === 'dim' ? 'w' : 'c') : style + (lined ? 1 : 0)}${ch}`));
       this.keys.set(id, ks);
     }
-    this.atlas.draw(ctx, ks[step * 3 + layer]!, STEPS[step]! / EM, BOX, (g) => {
+    const key = ks[step * 3 + layer]!;
+    if (this.atlas.bytes > MAX_BYTES && !this.atlas.has(key)) this.atlas.clear(); // a safety net: the pages stay few
+    return this.atlas.get(key, STEPS[step]! / EM, this.box(ch, layer), (g) => {
       g.font = `800 ${EM}px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
@@ -138,7 +192,6 @@ export class FestText {
         g.fillStyle = gr;
         g.fillText(ch, 0, 0);
       }
-    });
-    if (this.atlas.bytes > 28e6) this.atlas.clear(); // a safety net: the pages stay few
+    }, true);
   }
 }

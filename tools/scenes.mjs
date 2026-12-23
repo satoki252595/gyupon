@@ -44,13 +44,46 @@ const meet = (p, part, n) =>
     d.step(n);
   }, [part, n]);
 
+/** Play until the festival begins its first fever, or until `n` lanterns burn. */
+const lamps = (p, n, more) =>
+  p.evaluate(([n, more]) => {
+    const d = window.__dbg;
+    d.bot('human');
+    for (let i = 0; i < 4000 && !(n < 3 ? d.raw().lamps >= n : d.raw().fevers); i++) d.step(1);
+    d.bot();
+    d.step(more);
+  }, [n, more]);
+/** The finale shot, then `n` ticks. */
+const finale = async (p, n) => { await bot(p, 'human', 6000, 's.phase === "finale"'); await step(p, 40); await draw(p, 'finale'); await up(p); await step(p, n); };
+/** Let an event of the rules happen now; `f` gets the running state. */
+const event = async (p, f, n = 24) => {
+  await step(p, 240);
+  await p.evaluate((f) => { const s = window.__dbg.raw(), w = window.__dbg; w.data({ cards: {}, good: 0 }); s.ev.push(new Function('s', `return ${f}`)(s)); }, f);
+  await step(p, n);
+};
+const square = 'poly: [[120,300],[260,300],[260,420],[120,420]]';
+const CARDS = {
+  chestnut: "{ t: 'stuck', x: 180, y: 300 }",
+  giant: "(s.giant = { x: 190, y: 330, c: 1, r: 40, hits: 0, born: s.t - 1, last: 0 }, { t: 'event', kind: 'giant', c: 1 })",
+  gianthit: "(s.giant = { x: 190, y: 330, c: 2, r: 40, hits: 0, born: s.t - 1, last: 0 }, { t: 'giantHit', x: 190, y: 330 })",
+  bell: "{ t: 'event', kind: 'bell', c: 0 }",
+  parade: "{ t: 'event', kind: 'parade', newcomer: -1 }",
+  newcomer: "{ t: 'event', kind: 'parade', newcomer: 2 }",
+  none: `{ t: 'loop', kind: 'none', ${square} }`,
+  norope: `{ t: 'loop', kind: 'norope', ${square} }`,
+  tickle: `{ t: 'loop', kind: 'tickle', ${square} }`,
+  crowd: `{ t: 'loop', kind: 'crowd', ${square} }`,
+  tie: `{ t: 'loop', kind: 'tie', ${square} }`,
+  nopal: "{ t: 'volley', count: 3, mult: 1, tier: 1, finale: false, joins: 0 }",
+};
+
 const taught = { taught: true, good: 5, runs: 1, seen: { rope: true, streak: true, store: true, fever: true } };
 const novice = { taught: true };
 export const scenes = [
   { label: '01-title', play: false },
   { label: '02-lesson1', stage: 4, setup: async (p) => { await step(p, 110); } },
   { label: '03-lesson1-draw', stage: 4, setup: async (p) => { await step(p, 20); await draw(p, 'shot', 0.75); await step(p, 3); } },
-  { label: '04-menu', data: taught, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('menu')); await step(p, 40); } },
+  { label: '04-menu', data: { ...taught, best: 123456 }, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('menu')); await step(p, 40); } },
   { label: '05-start', data: taught, seed: 4, stage: 0, setup: (p) => step(p, 30) },
   { label: '06-preview', data: taught, seed: 4, stage: 0, setup: async (p) => { await step(p, 90); await draw(p, 'best', 0.85); await step(p, 4); } },
   { label: '07-flight', data: taught, seed: 4, stage: 0, setup: async (p) => { await step(p, 90); await draw(p, 'best'); await up(p); await step(p, 26); } },
@@ -64,7 +97,7 @@ export const scenes = [
   { label: '15-finale-call', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.phase === "finale"'); await step(p, 95); } },
   { label: '16-finale-draw', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.phase === "finale"'); await step(p, 40); await draw(p, 'finale', 0.9); await step(p, 3); } },
   { label: '17-finale-burst', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.phase === "finale"'); await step(p, 40); await draw(p, 'finale'); await up(p); await step(p, 24); } },
-  { label: '18-finale-end', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.phase === "finale"'); await step(p, 40); await draw(p, 'finale'); await up(p); await step(p, 85); } },
+  { label: '18-finale-end', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.phase === "finale"'); await step(p, 40); await draw(p, 'finale'); await up(p); await step(p, 60); } },
   { label: '19-result', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 7000, 's.phase === "over"'); await step(p, 110); } },
   { label: '20-stage2', data: taught, seed: 3, stage: 2, setup: async (p) => { await step(p, 200); await draw(p, 'shot', 0.7); await step(p, 3); } },
   { label: '21-stage3', data: taught, seed: 3, stage: 3, setup: (p) => step(p, 330) },
@@ -75,5 +108,16 @@ export const scenes = [
   { label: '26-meet-lantern', data: novice, seed: 5, stage: 0, setup: (p) => meet(p, 'store', 24) },
   { label: '27-meet-ropes', data: novice, seed: 5, stage: 0, setup: (p) => meet(p, 'rope', 45) },
   { label: '28-help-again', data: taught, seed: 6, stage: 0, setup: async (p) => { await strict(p); for (let i = 0; i < 2; i++) { await draw(p, 'tie'); await up(p); await step(p, 60); } await step(p, 130); } },
+  { label: '30-lesson-tap', stage: 4, setup: async (p) => { await step(p, 20); await p.evaluate(() => { const d = window.__dbg; d.act({ type: 'down', x: 190, y: 300 }); d.act({ type: 'up' }); }); await step(p, 50); } },
+  { label: '31-lesson-fail', stage: 4, setup: async (p) => { await step(p, 20); await p.evaluate(() => { const d = window.__dbg, m = d.raw().walkers.filter((w) => w.c === 1); const xs = m.map((w) => w.x), ys = m.map((w) => w.y), x0 = Math.min(...xs), y0 = Math.min(...ys); d.act({ type: 'down', x: x0 - 20, y: y0 - 20 }); for (const [x, y] of [[x0 + 20, y0 - 20], [x0 + 20, y0 + 20], [x0 - 20, y0 + 20], [x0 - 20, y0 - 18]]) d.act({ type: 'move', x, y }); d.act({ type: 'up' }); }); await step(p, 30); } },
+  { label: '32-lamp1', data: novice, seed: 5, stage: 0, setup: (p) => lamps(p, 1, 20) },
+  { label: '33-lamp2', data: novice, seed: 5, stage: 0, setup: (p) => lamps(p, 2, 20) },
+  { label: '34-first-fever', data: novice, seed: 5, stage: 0, setup: (p) => lamps(p, 3, 30) },
+  { label: '35-fever-on', data: taught, seed: 5, stage: 0, setup: (p) => lamps(p, 3, 130) },
+  { label: '36-finale-early', data: taught, seed: 5, stage: 0, setup: (p) => finale(p, 30) },
+  { label: '37-finale-counted', data: taught, seed: 5, stage: 0, setup: (p) => finale(p, 112) },
+  { label: '38-fields-first-hint', data: novice, seed: 8, stage: 0, setup: (p) => step(p, 190) },
+  ...Object.entries(CARDS).map(([name, f], i) => ({ label: `${40 + i}-card-${name}`, data: taught, seed: 5, stage: 0, setup: (p) => event(p, f) })),
+  { label: '60-plate', data: taught, seed: 5, stage: 0, setup: async (p) => { await event(p, CARDS.tie, 200); await p.evaluate((f) => { const s = window.__dbg.raw(); s.ev.push(new Function('s', `return ${f}`)(s)); }, CARDS.crowd); await step(p, 14); } },
   { label: '29-lantern-late', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.t > 58 && !s.flyers.length'); await step(p, 20); } },
 ];

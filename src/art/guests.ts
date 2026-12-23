@@ -95,6 +95,10 @@ export class Guests {
   constructor(scale: number) {
     this.scale = Math.min(3.4, scale * 1.3);
   }
+  /** Paint all of them now. */
+  prewarm(): void {
+    for (const [what, paint] of Object.entries(PAINT)) this.atlas.get(what, this.scale, BOX, paint);
+  }
   /** `k`: size, 1 = the units it was painted in (about 50 px wide). */
   draw(ctx: Ctx, what: Guest, x: number, y: number, k = 1, rot = 0, sx = 1, sy = 1): void {
     ctx.save();

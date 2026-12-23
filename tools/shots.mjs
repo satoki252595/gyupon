@@ -33,6 +33,7 @@ try {
           await startGame(page);
           await page.evaluate(([seed, stage]) => {
             window.__dbg.freeze(true);
+            window.__dbg.settle();
             window.__dbg.start(seed, stage);
           }, [s.seed ?? 1, s.stage ?? 1]);
         }

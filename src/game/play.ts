@@ -10,6 +10,7 @@ import { act, DT, hasRope, hullAround, inPoly, LESSONS, preview, R, ropeOf, step
 import * as guide from './guide';
 import { drawHud, HudState, type Part, type Seen } from './hud';
 import { Shouts, type Shout } from './shouts';
+import * as words from './words';
 import type { Sound } from './sound';
 import { W, type Art, type View } from './view';
 
@@ -17,6 +18,9 @@ type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const RGB = ['255,106,77', '255,201,61', '111,214,255', '134,240,106'];
+
+/** Long chains go round in the upper notes instead of climbing until it hurts. */
+const popStep = (n: number): number => (n <= 7 ? n : 3 + ((n - 3) % 5));
 
 export interface Host {
   art(): Art;
@@ -31,6 +35,11 @@ export interface Host {
   /** Parts of the strip this player has met. */
   seen(): Seen;
   onSeen(p: Part): void;
+  /** Cards this player has read. */
+  told(): words.Told;
+  onTold(k: keyof words.Told): void;
+  /** Push the music down for a moment. */
+  duck(d: { db: number; holdS: number; releaseS: number }): void;
   onTaught(): void;
   onOver(s: State): void;
   /** Audio time in beats, or null without sound: the dance keeps step with the music. */
@@ -71,6 +80,13 @@ export class Play {
   /** Seconds since the last loop has done its work. */
   private finish = -1;
   private flash = 0;
+  /** Real seconds since a fever began: the camera nods. */
+  private nod = 9;
+  /** Cosmetic clock of the last picture. */
+  private seenAt = 0;
+  private lastCard = -99;
+  /** No loop worth showing was found: look again after this many seconds. */
+  private hintRest = 0;
   private dark = 0;
   /** 0 none, 1 a plain shot near its giant, 2 the big one. */
   private cine = 0;
@@ -95,6 +111,7 @@ export class Play {
     this.host = host;
     this.hud = new HudState(host.seen(), (p) => host.onSeen(p));
     this.hud.onStored = () => host.sound('store');
+    this.hud.onTick = (step) => host.sound('tick', { step, gain: 1.2 });
     this.ropes = s.ropes;
     this.shouts.H = s.H;
     this.cam.y = this.camWas.y = s.H / 2;
@@ -120,8 +137,17 @@ export class Play {
       this.lastMult = 1;
       if (this.s.phase !== 'over') this.host.sound('tap');
     }
-    act(this.s, c);
+    const { s } = this;
+    const dab = c.type === 'up' && s.mode === 'tut' && s.phase === 'play' && s.drawing && !s.spent && s.len < 60;
+    act(s, c);
     if (c.type !== 'down') this.look();
+    if (dab && !s.flyers.length && !((s.tutWait ?? 0) > 0)) {
+      // a tap is no loop: say so, and let the ghost finger show it from the start
+      this.say({ ...words.SHOUTS.finger, plate: true, prio: 2, life: 1.4, y: s.H - 84 });
+      this.hint = null;
+      this.hintRest = 0;
+      this.idle = 9;
+    }
   }
   /** Let go without closing the loop (the system took the finger, or a pause). */
   drop(): void {
@@ -188,14 +214,17 @@ export class Play {
     this.shouts.lid = this.hud.hello ? 40 : 0;
     this.shouts.update(dt);
     fx.update(dt);
-    this.hud.update(s, dt, !!this.shouts.now?.pic || (this.shouts.now?.prio ?? 0) >= 4);
+    // a newcomer on the strip waits for cards, for big words, and for words in its own place
+    const now = this.shouts.now;
+    this.hud.update(s, dt, !!now && (!!now.pic || now.prio >= 3 || this.shouts.span![0] < 150));
     this.moveBits(dt);
     this.follow(dt);
     this.film();
     this.help(dt);
 
     const left = s.cfg.time - s.t;
-    host.heat(s.fever > 0 || s.phase === 'finale' || (s.mode === 'run' && phase === 'play' && left < 12) ? 1 : 0);
+    const hot = s.fever > 0 || s.phase === 'finale' || (s.mode === 'run' && phase === 'play' && left < 12);
+    host.heat(hot ? 1 : s.mode === 'run' && s.fevers === 0 ? s.lamps * 0.3 : 0);
     if ((s.fever > 0 || (s.phase === 'finale' && s.finaleShot)) && Math.floor(this.time * 2.2) !== Math.floor((this.time - dt) * 2.2))
       fx.rocket(fx.rnd(30, W - 30), 130, fx.rnd(-10, 70), Math.floor(fx.rnd(0, 5)), fx.rnd(0.5, 0.9), fx.rnd(0, 1) < 0.25 ? 'heart' : 'ball');
   }
@@ -209,7 +238,6 @@ export class Play {
     this.ghosts = this.ghosts.filter((g) => g.t < 0.32);
     for (const [id, t] of this.fright) if (t <= dt) this.fright.delete(id); else this.fright.set(id, t - dt);
     this.shake *= Math.pow(0.002, dt);
-    this.flash *= Math.pow(0.003, dt);
   }
 
   /** Trails, near misses and the one number that rides on the leader. */
@@ -296,11 +324,13 @@ export class Play {
     const need = host.good() < 3;
     const wait = stay ? 0.45 : tut ? 0.5 : s.first && need ? 0.9 : need ? 2.4 : s.shots === 0 ? 4 : 7;
     if (this.idle < wait && !this.hint) return;
+    if (!this.hint && (this.hintRest -= dt) > 0) return;
     this.hintT += dt;
     if (!this.hint || (this.hintT > 3.1 && !drawing)) {
       const kept = stay && this.hint;
       this.hintT = 0;
-      if (!kept) this.hint = tut ? guide.lessonHint(s, LESSONS[s.lesson!]!.loop) : guide.findHint(s);
+      if (!kept) this.hint = tut ? guide.lessonHint(s, LESSONS[s.lesson!]!.loop) : need ? guide.easyHint(s) : guide.findHint(s);
+      this.hintRest = this.hint ? 0 : 1;
       this.hintFc = null;
       this.hintIds = this.hint ? preview(s, this.hint).ids : [];
     } else if (stay && Math.floor(this.hintT * 6) !== Math.floor((this.hintT - dt) * 6)) {
@@ -317,8 +347,20 @@ export class Play {
   private say(s: Shout): void {
     this.shouts.say(s);
   }
-  private card(str: string, sub: string, pic: Shout['pic'], o: Partial<Shout> = {}): void {
-    this.say({ str, sub, size: 31, style: 'gold', prio: 2, life: this.host.good() < 3 ? 2 : 1.5, ...(pic ? { pic } : {}), ...o });
+  private card(str: string, sub: string, pic: NonNullable<Shout['pic']>, o: Partial<Shout> = {}): void {
+    this.say({ str, sub, size: words.CARD_SIZE, style: 'gold', prio: 2, life: this.host.good() < 3 ? 2 : 1.5, pic, ...o });
+  }
+  /**
+   * A thing explains itself with a full card once in the life of a save, and never two within ten
+   * seconds. Every other time one short line on a plate, or nothing where the picture says it all.
+   */
+  private explain(key: words.CardKey, pic: () => NonNullable<Shout['pic']>, o: Partial<Shout> = {}, text: Partial<words.CardText> = {}): void {
+    const c = { ...words.CARDS[key], ...text };
+    if (!this.host.told()[key] && this.time - this.lastCard >= 10) {
+      this.lastCard = this.time;
+      this.host.onTold(key);
+      this.card(c.title, c.sub, pic(), { edge: c.edge, ...o });
+    } else if (c.short) this.say({ str: c.short, size: words.PLATE_SIZE, style: 'gold', plate: true, prio: 2, ...o, edge: c.edge, life: 0.7 });
   }
 
   private handle(e: Ev): void {
@@ -353,7 +395,7 @@ export class Play {
         fx.ring(e.x, e.y, 54, '#8ee8ff', 0.35, 8);
         fx.flashAt(e.x, e.y, 2, 60, 0.3);
         host.sound('bank', { pan });
-        if (s.flyers.length < 3) this.say({ str: 'かべドン！', size: 34, style: 'sky', prio: 1, life: 0.7 });
+        if (s.flyers.length < 3) this.say({ ...words.SHOUTS.bank, prio: 1, life: 0.7 });
         break;
       case 'allJoin':
         fx.ring(e.x, e.y, 96, CAST[e.c]!.b, 0.5, 10);
@@ -361,7 +403,7 @@ export class Play {
         this.stop(110);
         this.rumble(8);
         host.sound('alljoin');
-        this.say({ str: 'いっせい！', size: 44, style: 'pink', prio: 2, life: 0.9 });
+        this.say({ ...words.SHOUTS.all, prio: 2, life: 0.9 });
         break;
       case 'pop': {
         this.popsNow++;
@@ -373,7 +415,7 @@ export class Play {
         fx.star(e.x, e.y, CAST[e.c]!.b, fin ? 2 : 4, 140, 5);
         if (!fin || this.popsNow < 3) fx.ring(e.x, e.y, 25, '#fff', 0.22, 4);
         if (this.popsNow === 1) fx.puff(e.x, e.y, 3, 7);
-        host.sound('pop', { step: Math.min(12, Math.floor((e.chain - 1) / (fin ? 6 : 1.6))), pan, gain: this.popsNow > 2 ? 0.6 : 1 });
+        host.sound('pop', { step: popStep(Math.floor((e.chain - 1) / (fin ? 6 : 1.6))), pan, gain: this.popsNow > 2 ? 0.6 : 1 });
         if (fin && ++this.finalePops % 6 === 0) fx.rocket(e.x, e.y, fx.rnd(-20, 90), e.c, fx.rnd(0.7, 1.2), this.finalePops % 18 === 0 ? 'heart' : 'ball');
         this.rumble(1.5);
         break;
@@ -387,25 +429,33 @@ export class Play {
         fx.spikes(e.x, e.y, 9);
         host.sound('stuck', { pan });
         this.stop(60);
-        this.card('いがぐりだ！', `${T.bigN}ひきで おすと こわせるよ`, guide.pics.chestnut(a), { edge: '#ffb38a' });
+        this.explain('chestnut', () => guide.pics.chestnut(a));
         break;
       case 'smash':
         fx.spikes(e.x, e.y, 14); fx.rays(e.x, e.y, 60, 12, '#ffe27a');
         this.rumble(8); this.stop(60);
         host.sound('smash', { pan });
-        this.say({ str: 'ばきーん！', size: 40, style: 'gold', prio: 2, life: 0.7 });
+        this.say({ ...words.SHOUTS.smash, prio: 2, life: 0.7 });
         break;
       case 'bunch':
         fx.ring(e.x, e.y, 60, CAST[e.c]!.b, 0.35, 8);
         host.sound('bunch', { pan });
-        this.say({ str: 'ぎゅっ！', size: 34, style: 'gold', prio: 2, life: 0.7 });
+        this.say({ ...words.SHOUTS.bunch, prio: 2, life: 0.7 });
         break;
       case 'tie': case 'crowd': fx.star(e.x, e.y, '#ffe27a', 9, 200, 6); this.rumble(5); host.sound('bonk', { pan }); break;
       case 'tickle': host.sound('tickle', { pan }); break;
       case 'streak':
         this.hud.streak(e.n);
+        if (s.mode === 'run' && s.fevers === 0) break; // the first fever counts lanterns, see below
         host.sound('streak', { step: Math.min(8, e.n - 1) });
-        if (e.n === T.feverStreak - 1 && this.hud.knows('fever') && s.fever <= 0 && s.phase === 'play') this.say({ str: 'あと 1かいで まつりだ！', size: 30, style: 'pink', prio: 1, life: 1.1 });
+        if (e.n === T.feverStreak - 1 && this.hud.knows('fever') && s.fever <= 0 && s.phase === 'play') this.say({ ...words.SHOUTS.almost, prio: 1, life: 1.1 });
+        break;
+      case 'lamp':
+        this.hud.beat('streak');
+        if (e.n >= T.firstLamps) break; // the fever itself speaks
+        host.sound('streak', { step: 2 + e.n });
+        if (e.n === T.firstLamps - 1) this.say({ ...words.SHOUTS.lamp2, prio: 3, life: 1.1 });
+        else if (e.n === 1 && !host.told().lamp) { host.onTold('lamp'); this.say({ ...words.SHOUTS.lamp1, prio: 3, life: 1.6 }); }
         break;
       case 'streakEnd': this.hud.beat('streak'); break;
       case 'refund': this.hud.refund(); break;
@@ -414,23 +464,24 @@ export class Play {
         fx.ring(e.x, e.y, 100, '#ffe27a', 0.6, 10); fx.star(e.x, e.y, '#ffe27a', 14, 230, 7); fx.flashAt(e.x, e.y, 1, 110, 0.5);
         this.stop(80); this.rumble(6);
         host.sound('bell', { pan });
-        this.say({ str: 'ちりーん！', size: 44, style: 'gold', prio: 2, life: 0.9 });
+        this.say({ ...words.SHOUTS.bell, prio: 2, life: 0.9 });
         break;
       case 'bellMove': this.hud.bellFrom = [e.x, e.y, this.time]; break;
       case 'giantHit':
         host.sound('gianthit', { pan });
         this.rumble(4);
-        if (s.giant) this.card('いろが ちがう！', `${CAST[s.giant.c]!.name}を ぶつけよう`, guide.pics.giant(a, s.giant.c), { edge: CAST[s.giant.c]!.b });
+        if (s.giant) { const { c } = s.giant; this.explain('giantHit', () => guide.pics.giant(a, c), {}, { sub: words.subFor(c), edge: CAST[c]!.b }); }
         break;
       case 'giantGo': this.giantGo(e); break;
       case 'fever':
         this.hud.meet('fever');
-        if (!host.calm) this.flash = 0.5;
+        if (!host.calm) { this.flash = 0.5; this.nod = 0; }
+        this.stop(250);
         this.rumble(9);
         host.sound('fever');
         fx.confetti(W, 60);
         for (let i = 0; i < 5; i++) fx.rocket(40 + i * 74, 150, fx.rnd(10, 80), i, 1, i === 2 ? 'heart' : 'ball', i * 0.09);
-        this.say({ str: 'まつりだ！', sub: 'てんすう 2ばい', size: 58, style: 'pink', prio: 4, life: 1.4 });
+        this.say({ ...words.SHOUTS.fever, prio: 4, life: 1.4 });
         break;
       case 'event': this.guest(e); break;
       case 'volley': this.volleyDone(e); break;
@@ -438,13 +489,14 @@ export class Play {
         host.sound('win');
         if (!host.calm) this.flash = 0.35;
         fx.confetti(W, 70);
-        this.say({ str: 'できた！', size: 64, style: 'gold', prio: 5, life: 1 });
+        this.say({ ...words.SHOUTS.goal, prio: 5, life: 1 });
         break;
       case 'finaleStart':
         this.pv = this.fc = null;
         this.finalePops = 0;
         if (!host.calm) this.flash = 0.35;
         host.sound('finalestart');
+        host.duck({ db: -18, holdS: 1.1, releaseS: 0.2 }); // a breath before the last loop
         this.shouts.clear();
         this.hud.finale();
         break;
@@ -462,12 +514,12 @@ export class Play {
         this.hud.fire();
         break;
       }
-      case 'tutMiss': this.card('おしい！', 'なかまの ほうへ とばそう', guide.pics.friends(a, 0), { life: 1.1, y: s.H - 84 }); break;
+      case 'tutMiss': this.card(words.LESSON_CARDS.miss.title, words.LESSON_CARDS.miss.sub, guide.pics.friends(a, 0), { life: 1.1, y: s.H - 84 }); break;
       case 'lesson':
         this.hint = null; this.idle = 0;
         if (!e.again) host.sound('streak', { step: 3 + e.n });
         break;
-      case 'tutDone': host.sound('win'); fx.confetti(W, 70); this.shouts.clear(); this.say({ str: 'できた！', sub: 'まつりへ いこう！', size: 60, style: 'gold', prio: 5, life: 1.6, y: s.H * 0.4 }); host.onTaught(); break;
+      case 'tutDone': host.sound('win'); fx.confetti(W, 70); this.shouts.clear(); this.say({ ...words.SHOUTS.taught, prio: 5, life: 1.6, y: s.H * 0.4 }); host.onTaught(); break;
       case 'over': if (s.mode !== 'tut') host.onOver(s); break;
     }
   }
@@ -493,14 +545,19 @@ export class Play {
     const y = s.mode === 'tut' ? { y: s.H - 84 } : {};
     if (e.kind === 'shot' || e.kind === 'finale') { host.sound('squeeze'); return; }
     if (e.kind === 'none' || e.kind === 'norope') host.sound('norope');
-    if (e.kind === 'none') this.card('だれも いない！', 'ぐるっと かこもう', guide.pics.loop(a), { edge: '#b9a9dd', ...y });
-    else if (e.kind === 'norope') this.card('なわは おやすみちゅう', 'すこし まつと もどるよ', guide.pics.rope(a), { edge: '#b9a9dd', life: 1.2 });
-    else if (e.kind === 'small') { host.sound('tickle'); this.say({ str: 'もっと おおきく！', sub: `${e.total}ひき → ${T.finaleMin}ひき`, size: 40, style: 'gold', prio: 5, life: 1.1 }); }
-    else if (e.kind === 'tickle') this.card('たりない！', '3びき いじょう まぜて かこもう', guide.pics.few(a, kinds.slice(0, 2)), { edge: '#b9a9dd', ...y });
-    else if (e.kind === 'crowd') this.card('おおすぎ！', `${T.crowd}ひきまでに しよう`, guide.pics.crowd(a, kinds), { edge: '#ff8a8a', prio: 3 });
+    if (s.mode === 'tut' && (e.kind === 'bunch' || e.kind === 'wrong')) {
+      // the practice only takes a mixed loop that throws the right one
+      const c = words.LESSON_CARDS[e.kind === 'bunch' ? 'same' : 'wrong'];
+      host.sound('tickle');
+      this.card(c.title, c.sub, guide.pics.loop(a), { edge: '#b9a9dd', ...y });
+    } else if (e.kind === 'none') this.explain('none', () => guide.pics.loop(a), y);
+    else if (e.kind === 'norope') this.explain('norope', () => guide.pics.rope(a), { life: 1.2 });
+    else if (e.kind === 'small') { host.sound('tickle'); this.say({ ...words.SHOUTS.bigger, sub: `${e.total}ひき → ${T.finaleMin}ひき`, prio: 5, life: 1.1 }); }
+    else if (e.kind === 'tickle') this.explain('tickle', () => guide.pics.few(a, kinds.slice(0, 2)), y);
+    else if (e.kind === 'crowd') this.explain('crowd', () => guide.pics.crowd(a, kinds), { prio: 3 });
     else if (e.kind === 'tie') {
       const set = [...new Set(kinds)];
-      this.card('おなじ かず！', 'すくない いろを つくろう', guide.pics.tie(a, set.length ? set : [0, 1], Math.max(1, Math.round(kinds.length / Math.max(1, set.length)))), { edge: '#ff8a8a', prio: 3, ...y });
+      this.explain('tie', () => guide.pics.tie(a, set.length ? set : [0, 1], Math.max(1, Math.round(kinds.length / Math.max(1, set.length)))), { prio: 3, ...y });
     }
   }
 
@@ -508,7 +565,7 @@ export class Play {
     const { host } = this;
     const { fx } = host.art();
     const big = this.cam.z > 1.2 || e.mult >= 32;
-    this.stop(big ? 260 : 140);
+    this.stop(big ? 160 : 140);
     this.slow(big ? 0.4 : 0.7, big ? 620 : 260);
     this.rumble(big ? 16 : 9);
     if (!host.calm) this.flash = big ? 0.9 : 0.45;
@@ -519,23 +576,23 @@ export class Play {
     fx.flashAt(e.x, e.y, e.c === 3 ? 3 : e.c, big ? 230 : 130, 0.6);
     if (big) for (let i = 0; i < 4; i++) fx.rocket(50 + i * 92, 170, fx.rnd(10, 80), i, 1.1, i % 2 ? 'star' : 'ball', 0.2 + i * 0.1);
     host.sound('giantgo');
-    this.say({ str: 'どすこーい！', size: big ? 56 : 42, style: 'gold', prio: 4, life: big ? 1.3 : 0.9 });
+    this.say({ ...words.SHOUTS[big ? 'giantBig' : 'giant'], prio: 4, life: big ? 1.3 : 0.9 });
   }
 
   private guest(e: Ev): void {
     const { s, host } = this;
     const a = host.art();
     host.sound(e.kind === 'parade' ? 'parade' : 'event');
-    const o = { prio: 3, life: 1.9, edge: '#ffd23f' };
+    const o = { prio: 3, life: 1.9 };
     const at = e.kind === 'giant' ? s.giant : e.kind === 'bell' ? s.bell : s.walkers.find((w) => w.par);
     if (at) this.shouts.focus.push(at.y); // never over the guest itself
     if (e.kind === 'giant') {
       this.rumble(8);
       if (s.giant) { a.fx.puff(s.giant.x, s.giant.y + 30, 10, 16); a.fx.ring(s.giant.x, s.giant.y, 80, '#fff', 0.5, 8); }
-      this.card('おおもの きた！', `${CAST[e.c]!.name}を ぶつけよう`, guide.pics.giant(a, e.c), o);
-    } else if (e.kind === 'bell') this.card('すずが でた！', s.cfg.strictBell ? 'おなじ いろを ぶつけよう' : 'ぶつけて ならそう', guide.pics.bell(a, s.cfg.strictBell ? e.c : null), o);
-    else if (e.newcomer >= 0) this.card(`${CAST[e.newcomer]!.name}も きた！`, 'ならびに そって とばそう', guide.pics.parade(a, e.newcomer), o);
-    else this.card('ぎょうれつだ！', 'ならびに そって とばそう', guide.pics.parade(a, s.walkers.find((w) => w.par)?.c ?? 0), o);
+      this.explain('giant', () => guide.pics.giant(a, e.c), o, { sub: words.subFor(e.c) });
+    } else if (e.kind === 'bell') this.explain('bell', () => guide.pics.bell(a, s.cfg.strictBell ? e.c : null), o, s.cfg.strictBell ? { sub: words.OWN_BELL } : {});
+    else if (e.newcomer >= 0) this.explain('parade', () => guide.pics.parade(a, e.newcomer), o, { title: words.newcomer(e.newcomer), short: words.newcomer(e.newcomer) });
+    else this.explain('parade', () => guide.pics.parade(a, s.walkers.find((w) => w.par)?.c ?? 0), o);
   }
 
   private volleyDone(e: Ev): void {
@@ -545,12 +602,11 @@ export class Play {
       this.finish = 0;
       if (!host.calm) this.flash = 0.4;
       fx.confetti(W, 110);
-      host.sound('win');
-      this.say({ str: `${e.count}ひき！`, sub: 'ぜんぶ ぽーん！', size: 70, style: 'gold', prio: 6, life: 1.6, y: s.H * 0.42 });
+      this.say({ str: `${e.count}ひき！`, sub: 'ぜんぶ ぽーん！', size: 66, style: 'gold', prio: 6, life: 1.6, y: s.H * 0.42 });
       return;
     }
     if (e.joins >= 1) { host.onGood(); this.misses = 0; this.hint = null; } else this.misses++;
-    if (e.joins >= 1) { /* well done */ } else if (s.mode !== 'tut' && host.good() < 3) this.card('なかま なし…', 'おなじ いろに ぶつけよう', guide.pics.friends(host.art(), 0), { life: 1.5, prio: 1, edge: '#b9a9dd' });
+    if (e.joins >= 1) { /* well done */ } else if (s.mode !== 'tut' && host.good() < 3) this.explain('nopal', () => guide.pics.friends(host.art(), 0), { life: 1.5 });
     if (s.mode === 'tut') return;
     if (e.tier >= 3) { fx.confetti(W, 60); this.rumble(8); this.say({ str: `${e.count}ひき！`, size: 60, style: 'pink', prio: 3, life: 1.1 }); }
     else if (e.tier === 2 && e.count >= 16) this.say({ str: `${e.count}ひき！`, size: 42, style: 'gold', prio: 2, life: 0.8 });
@@ -558,15 +614,21 @@ export class Play {
 
   // ------------------------------------------------------------ drawing
   /** `px`: device px per CSS px. */
-  draw(ctx: Ctx, v: View, px: number, alpha: number, _info?: FrameInfo): void {
+  draw(ctx: Ctx, v: View, px: number, alpha: number, info: FrameInfo): void {
     const { s, host } = this;
     const a = host.art();
     const { fx, bg } = a;
     const d = alpha * DT;
     const t = this.time + d;
     const k = v.k * px;
+    // what must not stand still in a hit stop runs on the real clock
+    const real = clamp(info.visualTime - this.seenAt, 0, 1);
+    this.seenAt = info.visualTime;
+    this.flash *= Math.pow(0.003, real);
+    this.nod += real;
+    this.hud.run(s, real);
     const wx = v.ox / v.k, wy = v.oy / v.k;
-    const z = this.camWas.z + (this.cam.z - this.camWas.z) * alpha;
+    const z = (this.camWas.z + (this.cam.z - this.camWas.z) * alpha) * (1 + 0.08 * clamp(this.nod / 0.06, 0, 1) * clamp((0.5 - this.nod) / 0.2, 0, 1));
     const cx = wx + this.camWas.x + (this.cam.x - this.camWas.x) * alpha, cy = wy + this.camWas.y + (this.cam.y - this.camWas.y) * alpha;
     const fever = s.fever > 0 || s.phase === 'finale';
 
@@ -594,15 +656,26 @@ export class Play {
     ctx.setTransform(k, 0, 0, k, k * wx, k * wy);
     ctx.globalAlpha = 1;
     if (this.finish >= 0) this.drawParade(ctx, t, this.finish + d);
+    if (s.fever > 0) this.drawRim(ctx, v, t);
     if (this.cam.z < 1.12) drawHud(ctx, a, s, this.hud, t, d);
     this.shouts.draw(ctx, a.text, W, t, d);
     if (this.flash > 0.02) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = Math.min(0.8, this.flash * 0.75);
+      ctx.globalAlpha = Math.min(0.3, this.flash * 0.35); // faces stay visible
       ctx.fillStyle = '#fff4d6';
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
       ctx.globalAlpha = 1;
     }
+  }
+
+  /** The plaza wears a pink rim for as long as the fever lasts. */
+  private drawRim(ctx: Ctx, v: View, t: number): void {
+    const x = -v.ox / v.k, y = 104, beat = this.host.calm ? 0.6 : 0.5 + 0.5 * Math.sin(t * 9);
+    ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.roundRect(x + 4, y, v.fullW - 8, v.fullH - v.oy / v.k - y - 4, 26);
+    ctx.globalAlpha = 0.18 + 0.2 * beat; ctx.strokeStyle = '#ff5cb0'; ctx.lineWidth = 16 + 6 * beat; ctx.stroke();
+    ctx.globalAlpha = 0.75 + 0.25 * beat; ctx.strokeStyle = '#ff7cc4'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   private hue(ctx: Ctx, v: View, t: number): void {
@@ -733,7 +806,8 @@ export class Play {
       ctx.fillStyle = '#fff'; ctx.strokeStyle = CAST[g.c]!.line; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.roundRect(g.x - 27, yy - 15, 54, 30, 15); ctx.fill(); ctx.stroke();
       cast.draw(ctx, g.c, 'fly', g.x - 11, yy, 10.5, t);
-      ctx.fillStyle = '#ff4f8e'; ctx.font = '900 19px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('！', g.x + 13, yy + 1);
+      ctx.fillStyle = '#ff4f8e';
+      ctx.beginPath(); ctx.roundRect(g.x + 10.5, yy - 8, 5, 10, 2.5); ctx.roundRect(g.x + 10.5, yy + 4, 5, 5, 2.5); ctx.fill();
     }
   }
 

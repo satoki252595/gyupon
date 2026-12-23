@@ -41,7 +41,7 @@ const CSS = `
 .gy-plain{background:rgba(24,12,60,.72);text-shadow:none;box-shadow:0 0 0 2px rgba(255,255,255,.5) inset;font-size:14px;white-space:nowrap;min-height:46px;padding:8px 6px;flex:1}
 .gy-plain:active{box-shadow:0 0 0 2px #fff inset}
 .gy-plain[aria-pressed=false]{opacity:.55}
-.gy-skip{position:absolute;right:calc(100% - var(--gs-col-x,0px) - var(--gs-col-w,100%) + 14px);bottom:calc(var(--gs-safe-bottom,0px)*.7 + 12px);flex:none;padding:8px 20px}
+.gy-skip{position:absolute;left:calc(var(--gs-col-x,0px) + 14px);top:calc(var(--gs-safe-top,0px) + 8px);flex:none;padding:8px 20px}
 @keyframes gy-in{from{transform:scale(.6);opacity:0}}
 @keyframes gy-glow{50%{outline-color:#fff;outline-offset:7px}}
 html.gs-frozen .gy-btn{animation:none!important}
@@ -150,9 +150,10 @@ export function drawMenu(ctx: Ctx, a: Art, v: View, t: number, best: number, fre
   const W = v.fullW, H = v.fullH, top = v.oy / v.k;
   wash(ctx, a, t);
   const room = H - top - free; // `free`: what the buttons need
-  const s = Math.min(76, room * 0.24, W * 0.2);
-  logo(ctx, a, W, top + s * 0.95, s, t);
   const y = H - free - Math.min(46, room * 0.14), r = Math.min(34, room * 0.115);
+  // the logo keeps 24 px of air above what stands below it
+  const under = (best ? y - r * 2.35 - 14 : y - r * 2.6) - 24, s = Math.max(30, Math.min(76, W * 0.2, (under - top) / 2.68));
+  logo(ctx, a, W, top + s * 0.95, s, t);
   for (let i = 0; i < 4; i++) {
     const h = Math.abs(Math.sin(t * 3.4 + i * 0.8)), x = W / 2 + (i - 1.5) * r * 2.35;
     ctx.fillStyle = 'rgba(20,4,40,.35)'; ctx.beginPath(); ctx.ellipse(x, y + r * 1.05, r * (1 - h * 0.25), r * 0.25, 0, 0, TAU); ctx.fill();
@@ -211,7 +212,7 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
       const w = Math.max(20, (bw - 8) * (done / n) * e);
       ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(49, at(0.5) - 8, w, 16, 8); ctx.fill();
       text.draw(ctx, `${done} / ${n}`, W / 2, at(0.6), 24, { style: 'white' });
-      text.draw(ctx, s.loopsLeft <= 0 ? 'なわを つかいきった' : 'じかん ぎれ', W / 2, at(0.675), 17, { style: 'dim' });
+      text.draw(ctx, s.loopsLeft <= 0 ? 'なわを つかいきった' : 'じかん ぎれ', W / 2, at(0.675), 21, { style: 'white' });
     }
   }
   const n = 4;

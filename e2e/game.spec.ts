@@ -72,6 +72,7 @@ test('a failed loop says why, with one card at a time', async ({ page }) => {
   await seen(page, VETERAN);
   await open(page);
   await startGame(page);
+  // as a card the first time, later as a short line with the same words
   for (const [what, says] of [['tie', 'おなじ かず！'], ['crowd', 'おおすぎ！'], ['tickle', 'たりない！']] as const) {
     await page.evaluate(() => { const g = window.__dbg as unknown as Dbg & { start(a: number, b: number): void }; g.start(6, 0); g.poke({ first: false, good: 3 }); });
     await page.waitForTimeout(350);
@@ -84,6 +85,114 @@ test('a failed loop says why, with one card at a time', async ({ page }) => {
     }
     expect(ok, what).toBe(true);
   }
+});
+
+test('over two festivals of a new save every card shows at most once, and each run has its fever', async ({ page }) => {
+  await seen(page, { taught: true });
+  await open(page);
+  await startGame(page);
+  const { cards, fevers } = await page.evaluate(() => {
+    const g = window.__dbg as unknown as Dbg & { freeze(x: boolean): void; start(a: number, b: number): void; step(n: number): void; state(): { screen: string; card: boolean; saying: string; fevers: number } };
+    const cards: string[] = [], fevers: number[] = [];
+    g.freeze(true);
+    for (const seed of [11, 12]) {
+      g.start(seed, 0); g.bot('human');
+      let was = '', most = 0;
+      for (let i = 0; i < 6000 && g.state().screen !== 'result'; i += 6) {
+        g.step(6);
+        const s = g.state(), now = s.card ? s.saying : '';
+        if (now && now !== was) cards.push(now);
+        was = now;
+        most = Math.max(most, s.fevers);
+      }
+      fevers.push(most);
+    }
+    return { cards, fevers };
+  });
+  expect(cards.length).toBeGreaterThan(2);
+  expect(new Set(cards).size).toBe(cards.length);
+  for (const n of fevers) expect(n).toBeGreaterThanOrEqual(1);
+});
+
+test('no letter is painted and no canvas read while a game runs', async ({ page }) => {
+  await seen(page, { taught: true });
+  await page.addInitScript(() => {
+    const real = CanvasRenderingContext2D.prototype.getImageData, w = window as unknown as { reads: number };
+    w.reads = 0;
+    CanvasRenderingContext2D.prototype.getImageData = function (...a: Parameters<typeof real>) { if (a[2] >= 160) w.reads++; return real.apply(this, a); };
+  });
+  await open(page, '&quality=off');
+  await startGame(page);
+  await expect.poll(async () => (await page.evaluate(() => (window.__dbg!.state() as { prepainted: boolean }).prepainted)), { timeout: 15_000 }).toBe(true);
+  const late = await page.evaluate(() => {
+    const g = window.__dbg as unknown as Dbg & { freeze(x: boolean): void; start(a: number, b: number): void; step(n: number): void; letters(): string[]; state(): { phase: string } };
+    const had = new Set(g.letters());
+    (window as unknown as { reads: number }).reads = 0;
+    g.freeze(true); g.start(21, 0); g.bot('human');
+    for (let i = 0; i < 6000 && g.state().phase !== 'over'; i += 3) g.step(3);
+    return { letters: g.letters().filter((k) => !had.has(k)), reads: (window as unknown as { reads: number }).reads };
+  });
+  expect(late).toEqual({ letters: [], reads: 0 });
+});
+
+test('the finale counts its points under the big number', async ({ page }) => {
+  await seen(page, VETERAN);
+  await open(page);
+  await startGame(page);
+  const shown = await page.evaluate(() => {
+    const g = window.__dbg as unknown as Dbg & { freeze(x: boolean): void; start(a: number, b: number): void; step(n: number): void; act(c: object): void; state(): { phase: string; screen: string; shown: number; score: number; counting: number } };
+    g.freeze(true); g.start(5, 0); g.bot('human');
+    for (let i = 0; i < 6000 && g.state().phase !== 'finale'; i++) g.step(1);
+    while (!g.state().counting) g.step(1);
+    g.step(30);
+    const a = g.state();
+    for (let i = 0; i < 120; i++) g.step(1);
+    const b = g.state();
+    return { early: [a.shown, a.score], late: [b.shown, b.score], screen: b.screen };
+  });
+  expect(shown.screen).toBe('play');
+  expect(shown.late[0]).toBe(shown.late[1]);
+  expect(shown.early[0]).toBeLessThan(shown.late[0]!);
+});
+
+test('a tap in the practice is answered with the ghost finger', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  await page.waitForTimeout(200);
+  const vp = page.viewportSize()!;
+  await page.touchscreen.tap(vp.width / 2, vp.height * 0.6);
+  await expect.poll(async () => (await state(page)).saying).toBe('ゆびで ぐるっと');
+});
+
+test('starting over from the pause is asked twice', async ({ page }) => {
+  await seen(page, VETERAN);
+  await open(page);
+  await startGame(page);
+  await page.getByRole('button', { name: 'まつりへ いく！' }).tap();
+  await expect.poll(async () => (await state(page)).step).toBeGreaterThan(20);
+  const { step } = await state(page);
+  await page.getByRole('button', { name: 'とめる' }).tap();
+  await page.getByRole('button', { name: 'やりなおす' }).tap();
+  await expect(page.locator('.gs-resume')).toHaveCount(1);
+  expect((await state(page)).step).toBeGreaterThanOrEqual(step);
+  await page.getByRole('button', { name: 'ほんとうに？' }).tap();
+  await expect(page.locator('.gs-resume')).toHaveCount(0);
+  expect((await state(page)).t).toBeLessThan(1);
+});
+
+test('a phone held sideways is asked to turn, and the game waits', async ({ page }) => {
+  await seen(page, VETERAN);
+  await open(page);
+  await startGame(page);
+  await page.getByRole('button', { name: 'まつりへ いく！' }).tap();
+  const vp = page.viewportSize()!;
+  await page.setViewportSize({ width: 720, height: 340 });
+  // a desktop engine without a coarse pointer may play on in a low window
+  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  await expect(page.getByText('たてに してね')).toHaveCount(coarse ? 1 : 0);
+  if (coarse) expect((await shell(page)).paused).toBe(true);
+  await page.setViewportSize(vp);
+  await expect(page.getByText('たてに してね')).toHaveCount(0);
 });
 
 test('after two failed loops a good one is shown until a shot works', async ({ page }) => {

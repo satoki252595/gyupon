@@ -18,7 +18,7 @@ test('without ?dbg=1 the page plays and shows no debug interface', async ({ page
   expect(await page.evaluate(() => '__dbg' in window)).toBe(false);
   await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
   await expect(page.locator('.gs-start-gate')).toHaveCount(0);
-  await page.getByRole('button', { name: 'とばす' }).tap(); // the first thing worth saving
+  await page.getByRole('button', { name: 'スキップ' }).tap(); // the first thing worth saving
   await page.waitForTimeout(500);
   const keys = await page.evaluate(() => Object.keys(localStorage));
   expect(keys.length).toBeGreaterThan(0);
@@ -215,6 +215,7 @@ test('frozen with one seed, two visits give the same picture', async ({ page }) 
     await startGame(page);
     await page.evaluate((s) => {
       window.__dbg!.freeze(true);
+      (window.__dbg as unknown as { settle(): void }).settle();
       window.__dbg!.start(s, 1);
       window.__dbg!.step(40);
     }, seed);

@@ -5,6 +5,7 @@
  * A shout with a picture is a card: a title, a small drawing of the reason, one line of advice.
  */
 import type { FestText, TextStyle } from '../art/text';
+import { CARD_SUB, CARD_W, subSize } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 export interface Shout {
@@ -20,11 +21,15 @@ export interface Shout {
   y?: number;
   /** Draws the reason around (0,0), about 280 x 46. */
   pic?: (ctx: Ctx, age: number) => void;
-  /** Colour of the card's edge. */
+  /** One short line on a small plate. */
+  plate?: boolean;
+  /** Colour of the edge of a card or plate. */
   edge?: string;
 }
 interface Live extends Shout { t: number; y: number }
 
+const halfOf = (s: Shout): number => (s.pic ? CARD_H / 2 : s.plate ? s.size * 0.5 + 12 : s.size * 0.55);
+const lowOf = (s: Shout): number => (s.sub && !s.pic ? s.size * 0.6 + 40 : halfOf(s));
 const LEAST = 0.5; // seconds a word stays even if an equal one waits
 const CARD_H = 132;
 
@@ -41,7 +46,14 @@ export class Shouts {
     this.now = this.next = null;
   }
 
+  /** Top and bottom of what is on screen now, or null. */
+  get span(): [number, number] | null {
+    const s = this.now;
+    return s && [s.y - halfOf(s), s.y + lowOf(s)];
+  }
+
   say(s: Shout): void {
+    if (this.lid && s.prio <= 1) return; // small talk waits for the bubble to go
     const cur = this.now;
     if (!cur || s.prio > cur.prio || cur.t > cur.life - 0.15) return this.show(s);
     if (s.prio === cur.prio) {
@@ -71,8 +83,7 @@ export class Shouts {
   private show(s: Shout): void {
     this.next = null;
     const H = this.H;
-    const half = s.pic ? CARD_H / 2 : s.size * 0.55;
-    const low = s.pic ? half : s.sub ? s.size * 0.6 + 40 : half;
+    const half = halfOf(s), low = lowOf(s);
     const bands = [108 + this.lid + half, H * 0.45, H - 20 - low];
     let y = s.y ?? bands[0]!;
     if (s.y === undefined) {
@@ -82,6 +93,7 @@ export class Shouts {
         if (d > best) { best = d; y = b; }
       }
     }
+    if (this.lid) y = Math.max(y, 108 + this.lid + half);
     this.now = { ...s, t: 0, y };
   }
 
@@ -103,17 +115,29 @@ export class Shouts {
       ctx.strokeStyle = s.edge ?? '#ffd23f';
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.roundRect(-158, -CARD_H / 2, 316, CARD_H, 28); ctx.fill(); ctx.stroke();
-      text.draw(ctx, s.str, 0, -39, s.size, { style: s.style, maxW: 292, t: time });
+      text.draw(ctx, s.str, 0, -39, s.size, { style: s.style, maxW: CARD_W, t: time });
       ctx.save();
       ctx.translate(0, 5);
       s.pic(ctx, age);
       ctx.restore();
-      if (s.sub) text.draw(ctx, s.sub, 0, 46, 19, { style: 'white', maxW: 292 });
+      if (s.sub) text.draw(ctx, s.sub, 0, 46, CARD_SUB, { style: 'white', maxW: CARD_W });
+      ctx.restore();
+    } else if (s.plate) {
+      const pop = Math.min(1, age / 0.12), k = 0.75 + 0.25 * pop + Math.sin(pop * Math.PI) * 0.1;
+      const w = text.half(s.str, s.size, W - 60) + 16, h = s.size * 0.5 + 9;
+      ctx.save();
+      ctx.translate(W / 2, s.y);
+      ctx.scale(k, k);
+      ctx.fillStyle = 'rgba(43,20,84,.92)';
+      ctx.strokeStyle = s.edge ?? '#ffd23f';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(-w, -h, w * 2, h * 2, h); ctx.fill(); ctx.stroke();
+      text.draw(ctx, s.str, 0, 1, s.size, { style: s.style, maxW: W - 60, t: time });
       ctx.restore();
     } else {
       const wave = s.size > 40 ? 3 : 0;
       text.draw(ctx, s.str, W / 2, s.y, s.size, { style: s.style, age, t: time, wave, maxW: W - 30 });
-      if (s.sub) text.draw(ctx, s.sub, W / 2, s.y + s.size * 0.5 + 24, Math.max(24, s.size * 0.5), { style: 'white', age: age - 0.08, t: time, maxW: W - 36 });
+      if (s.sub) text.draw(ctx, s.sub, W / 2, s.y + s.size * 0.5 + 24, subSize(s.size), { style: 'white', age: age - 0.08, t: time, maxW: W - 36 });
     }
     ctx.globalAlpha = 1;
   }

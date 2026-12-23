@@ -321,7 +321,7 @@ export function drawMult(ctx: Ctx, fx: Fx, text: FestText, n: number, x: number,
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-0.07 + Math.sin(t * 20) * 0.03 * bump);
-  text.draw(ctx, '×' + n, 0, 0, size, { style: tier >= 3 ? 'pink' : 'gold', maxW, t, wave: tier >= 3 ? 2.5 : 0 });
+  text.draw(ctx, '×' + n, 0, 0, size, { style: tier >= 3 ? 'pink' : 'gold', fix: Math.min(66, size / (1 + bump * 0.45)), maxW, t, wave: tier >= 3 ? 2.5 : 0 });
   ctx.restore();
 }
 export function sunburst(ctx: Ctx, s: number, t: number, rainbow: boolean): void {

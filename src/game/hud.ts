@@ -7,6 +7,7 @@
 import { sunburst } from '../art/effects';
 import { goalLeft, LESSONS, T, type State } from '../sim/rules';
 import { W, type Art } from './view';
+import { HELLO, HELLO_SIZE, LESSON_TEXT } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -17,14 +18,12 @@ export type Seen = Partial<Record<Part, boolean>>;
 type BeatName = 'streak' | 'rope' | 'store' | 'score';
 interface Mote { x: number; y: number; bx: number; by: number; t: number; life: number; coil: boolean }
 
-/** One line under a newcomer, and where its bubble points. */
-const HELLO: Record<'rope' | 'streak' | 'store', { str: string; x: number }> = {
-  rope: { str: 'なわは すこしで もどるよ', x: 298 },
-  streak: { str: 'つづけると てんすう アップ！', x: 60 },
-  store: { str: 'さいごの ぎゅーの ちから！', x: 196 },
-};
+/** Where the bubble of a newcomer points. */
+const HELLO_X = { rope: 298, streak: 104, store: 196 };
 const HELLO_TIME = 2.6;
 const HOME = { x: 196, y: 47 };
+/** The finale counts its points for this long. */
+const COUNT_TIME = 1.8;
 const ease = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * (2 - v); };
 
 export class HudState {
@@ -47,6 +46,12 @@ export class HudState {
   private ropeT = 9;
   private readonly seen: Seen;
   private readonly onSeen: (p: Part) => void;
+  /** The points of the finale on their way: from the old score, for so many seconds. */
+  private count: { from: number; t: number; tick: number } | null = null;
+  /** Real seconds since they arrived. */
+  private landed = -1;
+  /** One more click of the counter; 0..7 on the way up. */
+  onTick: (step: number) => void = () => undefined;
   /** The light has reached the lantern. */
   onStored: () => void = () => undefined;
 
@@ -119,6 +124,35 @@ export class HudState {
   fire(): void {
     this.stage = 'gone';
     this.lantern.burst = 0;
+    this.count = { from: this.shown, t: 0, tick: 0 };
+  }
+  /** Seconds until all points are counted. */
+  get counting(): number {
+    return this.count ? COUNT_TIME - this.count.t : 0;
+  }
+  get inFinale(): boolean {
+    return this.stage !== 'strip';
+  }
+  /** Count on the real clock `dt`: a hit stop or slow motion does not hold it up. */
+  run(s: State, dt: number): void {
+    if (this.landed >= 0) this.landed += dt;
+    const c = this.count;
+    if (!c) return;
+    c.t += dt;
+    const u = Math.min(1, c.t / COUNT_TIME);
+    this.shown = c.from + (s.score - c.from) * u;
+    if (u >= 1) { this.count = null; this.landed = 0; return; }
+    const n = Math.floor(c.t / 0.12);
+    if (n > c.tick) { c.tick = n; this.onTick(Math.min(7, Math.round((n - 1) * (7 / 13)))); }
+  }
+  /** Size of the score under the big number: one bump when it lands. */
+  get punch(): number {
+    const u = this.landed / 0.3;
+    return this.landed < 0 || u >= 1 ? 1 : 1 + 0.25 * Math.sin(Math.PI * (1 - (1 - u) ** 2));
+  }
+  /** Before the first fever ends its own row of lanterns hangs on the strip. */
+  static early(s: State): boolean {
+    return s.mode === 'run' && (s.fevers === 0 ? s.lamps > 0 : s.fevers === 1 && s.fever > 0);
   }
   get multShown(): number {
     return Math.round(this.mult);
@@ -131,7 +165,7 @@ export class HudState {
   /** `talk`: a card is on screen, newcomers wait. */
   update(s: State, dt: number, talk = false): void {
     const gap = s.score - this.shown;
-    if (gap > 0) {
+    if (gap > 0 && !this.count) {
       this.shown = gap < 2 ? s.score : this.shown + gap * (1 - Math.pow(0.0015, dt));
       this.beats.score = Math.min(1, this.beats.score + dt * 6);
     }
@@ -155,7 +189,7 @@ export class HudState {
     const greet = this.hello?.part;
     const want = {
       rope: !!this.seen.rope && (greet === 'rope' || this.ropeT < 0.9),
-      streak: !!this.seen.streak && (greet === 'streak' || s.streak > 0 || s.fever > 0),
+      streak: HudState.early(s) || (!!this.seen.streak && (greet === 'streak' || s.streak > 0 || s.fever > 0)),
       store: this.stage !== 'strip' || (s.mode === 'run' && !!this.seen.store),
     };
     for (const k of ['rope', 'streak', 'store'] as const) this.there[k] = Math.max(0, Math.min(1, this.there[k] + (want[k] ? dt * 4.5 : -dt * 4)));
@@ -193,12 +227,12 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
     text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + Math.min(0.16, h.of('score') * 0.16)), { style: 'white', align: 'left', maxW: run ? 132 : 220 });
 
     if (run) {
-      const festival = h.knows('fever');
       popped(ctx, 60, 71, h.there.streak, () => {
-        const k = Math.max(1, s.streak);
-        text.draw(ctx, '×' + (1 + s.streak), festival ? 126 : 36, 72, 24 * (1 + h.of('streak') * 0.35), { style: 'pink', maxW: 40 });
-        if (festival) for (let i = 0; i < T.feverStreak; i++) light(ctx, a, 25 + i * 22, 71, i < Math.min(T.feverStreak, s.streak), t, i === k - 1 ? h.of('streak') : 0, s.fever > 0);
-        else text.draw(ctx, 'いきおい', 92, 72, 16, { style: 'white', maxW: 76 });
+        // on the way to the first fever three lanterns that stay lit, later four that need a streak
+        const early = HudState.early(s) || s.fevers === 0;
+        const all = early ? T.firstLamps : T.feverStreak, lit = early ? s.lamps : Math.min(all, s.streak);
+        if (h.knows('streak') && s.streak > 0) text.draw(ctx, '×' + (1 + s.streak), 38 + all * 22, 72, 24 * (1 + h.of('streak') * 0.35), { style: 'pink', maxW: 40 });
+        for (let i = 0; i < all; i++) light(ctx, a, 25 + i * 22, 71, i < lit, t, i === Math.max(1, lit) - 1 ? h.of('streak') : 0, s.fever > 0);
       });
       popped(ctx, 298, 72, h.there.rope, () => {
         for (let i = 0; i < T.charges; i++) {
@@ -233,13 +267,14 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
     // time, or the fever running out
     const left = Math.max(0, s.cfg.time - s.t), hot = s.fever > 0;
     pill(ctx, 14, 91, 347, 7, 'rgba(16,8,44,.7)');
-    const u = hot ? s.fever / T.feverTime : left / s.cfg.time;
+    const u = hot ? s.fever / (run && s.fevers === 1 ? T.firstFeverTime : T.feverTime) : left / s.cfg.time;
     if (u > 0.01) pill(ctx, 14, 91, Math.max(7, 347 * u), 7, hot ? '#ff6fc0' : left < 10 ? (Math.sin(t * 12) > 0 ? '#ff5a6a' : '#ffb0b0') : '#8ee8ff');
   } else if (s.phase === 'finale' && !s.finaleShot) {
     pill(ctx, 60, 98, 255, 7, 'rgba(16,8,44,.7)');
     pill(ctx, 60, 98, Math.max(7, 255 * Math.max(0, 1 - s.finaleT / T.finaleWait)), 7, '#ffe23f');
   }
   if (run || fin) drawLantern(ctx, a, s, h, t);
+  if (fin && h.inFinale) text.draw(ctx, fmt(h.shown), W / 2, 124, 48 * h.punch, { style: 'white', fix: 48, maxW: 330 });
   drawMotes(ctx, a, h, d);
   if (h.hello && !fin) hello(ctx, a, h.hello.part, h.hello.t + d);
 }
@@ -268,7 +303,7 @@ function drawLantern(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
     ctx.drawImage(fx.glows[1]!, l.x + shake - 34 * k, l.y - 32 * k, 68 * k, 64 * k);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    text.draw(ctx, '×' + h.multShown, l.x + shake, l.y + 1, (19 + full * 13) * (fin ? 1.35 : 1) * (1 + b * 0.3), { style: 'white', maxW: 60 * l.k + (fin ? 30 : 0) });
+    text.draw(ctx, '×' + h.multShown, l.x + shake, l.y + 1, (19 + full * 13) * (fin ? 1.35 : 1) * (1 + b * 0.3), { style: 'white', fix: (19 + full * 13) * (fin ? 1.35 : 1), maxW: 60 * l.k + (fin ? 30 : 0) });
     if (!fin && h.gain.t >= 0 && h.gain.t < 0.9) { ctx.globalAlpha = Math.min(1, (0.9 - h.gain.t) * 4); text.draw(ctx, '+' + h.gain.n, l.x + 48 * l.k, l.y - 14 - ease(h.gain.t * 2) * 10, 22, { style: 'gold' }); ctx.globalAlpha = 1; }
   });
   else if (fin) {
@@ -284,7 +319,7 @@ function drawLantern(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
       ctx.restore();
     }
     ctx.globalAlpha = 1;
-    text.draw(ctx, '×' + s.finaleMult, W / 2, 56, 62 * (1 + (1 - e) * 1.2), { style: 'pink', t, wave: 3, maxW: 300 });
+    text.draw(ctx, '×' + s.finaleMult, W / 2, 56, 62 * (1 + (1 - e) * 1.2), { style: 'pink', fix: 62, t, wave: 3, maxW: 300 });
   }
 }
 
@@ -308,16 +343,16 @@ function drawMotes(ctx: Ctx, a: Art, h: HudState, d: number): void {
 
 /** The bubble under a newcomer. It ends above y 142. */
 function hello(ctx: Ctx, a: Art, part: 'rope' | 'streak' | 'store', age: number): void {
-  const { str, x } = HELLO[part];
+  const str = HELLO[part], x = HELLO_X[part];
   const u = Math.min(1, age / 0.18) * Math.min(1, (HELLO_TIME - age) / 0.15);
   if (u <= 0.02) return;
-  const w = Math.min(330, a.text.width(str, 18) + 30), bx = Math.max(w / 2 + 10, Math.min(W - w / 2 - 10, x)), y = 123 + Math.sin(age * 6) * 1.5;
+  const w = Math.min(330, a.text.width(str, HELLO_SIZE) + 30), bx = Math.max(w / 2 + 10, Math.min(W - w / 2 - 10, x)), y = 123 + Math.sin(age * 6) * 1.5;
   popped(ctx, x, 100, u, () => {
     ctx.fillStyle = '#fff8e4'; ctx.strokeStyle = '#ff5c7c'; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(x - 9, y - 14); ctx.lineTo(x, y - 27); ctx.lineTo(x + 9, y - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.roundRect(bx - w / 2, y - 17, w, 34, 17); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - 7, y - 14); ctx.lineTo(x, y - 24); ctx.lineTo(x + 7, y - 14); ctx.fill();
-    a.text.draw(ctx, str, bx, y + 1, 18, { style: 'white', maxW: w - 20 });
+    a.text.draw(ctx, str, bx, y + 1, HELLO_SIZE, { style: 'white', maxW: w - 20 });
   });
 }
 
@@ -332,12 +367,6 @@ function light(ctx: Ctx, a: Art, x: number, y: number, on: boolean, t: number, b
   if (on || fever) { ctx.fillStyle = 'rgba(255,240,190,.9)'; ctx.beginPath(); ctx.ellipse(x - 1, y, r * 0.45, r * 0.6, 0, 0, TAU); ctx.fill(); }
 }
 
-const SAY = [
-  ['すくない いろが', 'とぶよ'],
-  ['おされた', 'はんたいへ とぶよ'],
-  ['おなじ いろに', 'あてると ×2！'],
-];
-
 function drawLesson(ctx: Ctx, a: Art, s: State, t: number): void {
   const n = s.lesson ?? 0;
   const { text, cast } = a;
@@ -348,9 +377,10 @@ function drawLesson(ctx: Ctx, a: Art, s: State, t: number): void {
     ctx.fillStyle = on ? '#ffe23f' : now ? '#fff' : 'rgba(255,255,255,.25)';
     ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * 26, 84, now ? 7 + Math.sin(t * 6) : 6, 0, TAU); ctx.fill();
   }
-  const [l1, l2] = SAY[n]!;
-  text.draw(ctx, l1!, W / 2, 114, 27, { style: 'white', maxW: 250 });
-  text.draw(ctx, l2!, W / 2, 146, 29, { style: 'gold', maxW: 250 });
-  cast.draw(ctx, 0, 'fly', 46, 128, 20, t);
-  cast.draw(ctx, n === 2 ? 0 : 1, 'idle', 329, 128, 20, t, { phase: 1 });
+  const [l1, l2] = LESSON_TEXT[n]!;
+  text.draw(ctx, l1, W / 2, 113, 27, { style: 'white', maxW: 214 });
+  text.draw(ctx, l2, W / 2, 145, 28, { style: 'gold', maxW: 306 });
+  // both kinds sit in the upper corners, so that the long line has the whole width
+  cast.draw(ctx, 0, 'fly', 46, 94, 19, t);
+  cast.draw(ctx, n === 2 ? 0 : 1, 'idle', 329, 92, 18, t, { phase: 1 });
 }

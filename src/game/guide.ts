@@ -212,9 +212,27 @@ export const pics = {
 } satisfies Record<string, (a: Art, ...x: never[]) => Pic>;
 
 // ------------------------------------------------------------ the ghost finger
+type Cand = { hull: Point[]; per: number; n: number; odds: unknown[] };
+
+/** Limits of a loop that a beginner can copy. */
+export const EASY = { inMin: 3, inMax: 5, perimeter: 320 };
+/** The easiest loop on the field to copy: small, short, one flyer, and it meets a friend. */
+export function easyHint(s: State): Point[] | null {
+  let best: Point[] | null = null, top = -Infinity;
+  for (const c of candidates(s, 5, 1) as unknown as Cand[]) {
+    if (c.per > EASY.perimeter || c.odds.length !== 1) continue;
+    const pv = preview(s, c.hull), inside = pv.ids.length;
+    if (pv.kind !== 'shot' || inside < EASY.inMin || inside > EASY.inMax) continue;
+    const f = forecast(s, pv);
+    if (!f || !f.pals || f.paths.some((p) => p.stopped)) continue;
+    const v = f.pals * 2 - (f.paths.some((p) => p.walls.length) ? 3 : 0) - inside - c.per / 200;
+    if (v > top) { top = v; best = c.hull; }
+  }
+  return best && fromThumb(best);
+}
+
 /** A loop worth showing: short, and its path meets friends. */
 export function findHint(s: State): Point[] | null {
-  type Cand = { hull: Point[]; per: number; n: number; odds: unknown[] };
   const cs = candidates(s, 4, 2) as unknown as Cand[];
   const good: { c: Cand; v: number }[] = [];
   for (const c of cs) {

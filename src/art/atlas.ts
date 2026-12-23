@@ -58,17 +58,33 @@ export class Atlas implements SelfHealing {
   private pages: { c: HTMLCanvasElement; g: CanvasRenderingContext2D; x: number; y: number; row: number }[] = [];
   private readonly map = new Map<string, Piece>();
   private readonly boxes = new Map<string, Box>();
+  /** Goes up whenever everything has to be painted again. */
+  epoch = 0;
+  /** Pictures painted so far; tools watch that none is painted during a game. */
+  painted = 0;
 
   constructor(name: string, size = 1024) {
     this.name = name;
     this.size = size;
   }
 
-  /** `scale`: device px per unit. The picture is painted on the first call. */
-  get(key: string, scale: number, box: Box, paint: Paint): Piece {
+  keys(): string[] {
+    return [...this.map.keys()];
+  }
+
+  has(key: string): boolean {
+    return this.map.has(key);
+  }
+
+  /**
+   * `scale`: device px per unit. The picture is painted on the first call. `exact`: `box` fits
+   * already; otherwise it is measured, which reads pixels back and is slow: only while loading.
+   */
+  get(key: string, scale: number, box: Box, paint: Paint, exact = false): Piece {
     const had = this.map.get(key);
     if (had) return had;
-    let b = this.boxes.get(key);
+    this.painted++;
+    let b = exact ? box : this.boxes.get(key);
     if (!b) this.boxes.set(key, (b = measure(paint, box)));
     const w = Math.min(this.size - 4, Math.ceil(b.w * scale) + 2);
     const h = Math.min(this.size - 4, Math.ceil(b.h * scale) + 2);
@@ -90,8 +106,8 @@ export class Atlas implements SelfHealing {
     return piece;
   }
 
-  draw(ctx: CanvasRenderingContext2D, key: string, scale: number, box: Box, paint: Paint): void {
-    const p = this.map.get(key) ?? this.get(key, scale, box, paint);
+  draw(ctx: CanvasRenderingContext2D, key: string, scale: number, box: Box, paint: Paint, exact = false): void {
+    const p = this.map.get(key) ?? this.get(key, scale, box, paint, exact);
     ctx.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, p.x, p.y, p.w, p.h);
   }
 
@@ -101,6 +117,7 @@ export class Atlas implements SelfHealing {
   }
 
   clear(): void {
+    this.epoch++;
     this.map.clear();
     for (const p of this.pages) p.c.width = p.c.height = 0;
     this.pages = [];

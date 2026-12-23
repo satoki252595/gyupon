@@ -3,7 +3,9 @@ import game from './game.config.json' with { type: 'json' };
 
 // Smoke test of the production build, served under a sub-path by tools/serve.mjs.
 // Browsers come from Playwright's own cache (~/Library/Caches/ms-playwright), not from nix.
-const PORT = game.testPort;
+// TEST_SHARD: shards that run at the same time need a port and an output folder each.
+const SHARD = Number(process.env.TEST_SHARD ?? 0);
+const PORT = game.testPort + SHARD;
 
 const SIZES = [
   { name: '375x549', width: 375, height: 549, dpr: 2 },
@@ -13,7 +15,7 @@ const SIZES = [
 
 export default defineConfig({
   testDir: 'e2e',
-  outputDir: '.scratch/test-results',
+  outputDir: `.scratch/test-results-${SHARD}`,
   timeout: 30_000,
   fullyParallel: true,
   forbidOnly: true,

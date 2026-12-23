@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { forecast } from '../sim/forecast';
 import { candidates } from '../sim/players';
-import { act, createGame, LESSONS, preview, step, type Point, type State } from '../sim/rules';
+import { act, createGame, LESSONS, perimeter, preview, step, type Point, type State } from '../sim/rules';
 import { findLoop } from './find';
 import { HudState, type Part } from './hud';
-import { fromThumb, lessonHint, partOf, placeBadge } from './guide';
-import { packState, starsOf, unpackState } from './save';
+import { easyHint, fromThumb, lessonHint, partOf, placeBadge } from './guide';
+import { createSave } from '../shell/save';
+import { packState, saveOptions, starsOf, unpackState } from './save';
 import { titleLines } from './screens';
 import { Shouts, type Shout } from './shouts';
 import { solveView } from './view';
@@ -35,6 +36,14 @@ describe('shouts', () => {
     expect(q.now?.str).toBe('a');
     for (let i = 0; i < 32; i++) q.update(1 / 60);
     expect(q.now?.str).toBe('c');
+  });
+  it('nothing lies on the bubble of the strip', () => {
+    const q = new Shouts();
+    q.lid = 40;
+    q.focus = [500];
+    q.say(say('small talk', 1));
+    expect(q.now).toBeNull();
+    for (const s of [say('a', 2), { ...say('b', 3), plate: true }, { ...say('c', 4), pic: () => undefined }, { ...say('d', 5), y: 120 }]) { q.say(s); expect(q.span![0]).toBeGreaterThanOrEqual(148); }
   });
   it('words keep away from the action and stay on the page', () => {
     for (const H of [549, 666, 830]) for (const f of [120, 250, 400, H - 40]) {
@@ -107,7 +116,81 @@ describe('badge and ghost finger', () => {
   });
 });
 
+describe('the first shown loop', () => {
+  for (const H of [549, 666]) it(`can be copied by a beginner (height ${H})`, () => {
+    let found = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = createGame(seed, 'run', { W: 375, H });
+      const P = easyHint(s);
+      if (!P) continue;
+      found++;
+      const pv = preview(s, P), f = forecast(s, pv)!;
+      expect(pv.kind).toBe('shot');
+      expect(pv.odds).toHaveLength(1);
+      expect(pv.ids.length).toBeGreaterThanOrEqual(3);
+      expect(pv.ids.length).toBeLessThanOrEqual(5);
+      expect(perimeter(P)).toBeLessThanOrEqual(320);
+      expect(f.pals).toBeGreaterThanOrEqual(1);
+      expect(f.paths[0]!.stopped).toBe(false);
+    }
+    expect(found).toBeGreaterThanOrEqual(55);
+  });
+});
+
+describe('a damaged save', () => {
+  const load = (data: object) => {
+    const kv = new Map([['x', '']]);
+    const storage = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v), removeItem: (k: string) => void kv.delete(k) };
+    const first = createSave({ ...saveOptions, storage });
+    Object.assign(first.data, data);
+    first.write();
+    return createSave({ ...saveOptions, storage }).data;
+  };
+  it('loses only the fields of the wrong type', () => {
+    const d = load({ best: '900', runs: 4, seen: [], cards: null, music: 0, stages: { s1: { stars: 2, best: 9 }, s2: 'x', s9: { stars: 1, best: 1 } } });
+    expect(d).toMatchObject({ best: 0, runs: 4, seen: {}, cards: {}, music: true, stages: { s1: { stars: 2, best: 9 } } });
+    expect(Object.keys(d.stages)).toEqual(['s1']);
+  });
+  it('keeps an interrupted game only when it can be played', () => {
+    const s = packState(createGame(1, 'run', { W: 375, H: 666 }));
+    expect(load({ open: { core: 'a', s } }).open).not.toBeNull();
+    for (const bad of [{ ...s, walkers: {} }, { ...s, mode: 's77' }, { ...s, mode: 'toString' }, null, 7]) expect(load({ open: { core: 'a', s: bad } }).open).toBeNull();
+    expect(load({ open: 'yes' }).open).toBeNull();
+  });
+});
+
+describe('the finale counts its points', () => {
+  it('evenly for 1.8 s, with rising clicks, and ends on the score', () => {
+    const h = new HudState({}, () => undefined), s = createGame(1, 'run', { W: 375, H: 666 });
+    const clicks: number[] = [];
+    h.onTick = (n) => clicks.push(n);
+    s.score = 10_000;
+    h.reset(s);
+    h.finale();
+    h.fire();
+    s.score = 46_000;
+    const at: number[] = [];
+    for (let i = 1; i <= 120; i++) { h.run(s, 1 / 60); h.update(s, 1 / 60); if (i % 27 === 0) at.push(Math.round(h.shown)); }
+    expect(at.slice(0, 4)).toEqual([19_000, 28_000, 37_000, 46_000]);
+    expect(h.counting).toBe(0);
+    expect([clicks[0], clicks.at(-1)]).toEqual([0, 7]);
+    expect(clicks).toEqual([...clicks].sort((a, b) => a - b));
+  });
+});
+
 describe('the strip', () => {
+  it('a new player sees three lanterns as soon as the first one burns', () => {
+    const h = new HudState({}, () => undefined), s = createGame(1, 'run', { W: 375, H: 666 });
+    h.reset(s);
+    tick(h, s, 1);
+    expect(h.there.streak).toBe(0);
+    s.lamps = 1;
+    tick(h, s, 1);
+    expect(h.there.streak).toBe(1);
+    Object.assign(s, { lamps: 3, fevers: 1, fever: 0 });
+    tick(h, s, 1);
+    expect(h.there.streak).toBe(0);
+  });
   const tick = (h: HudState, s: State, seconds: number): void => { for (let i = 0; i < seconds * 60; i++) h.update(s, 1 / 60); };
   it('shows a new player nothing but score and time, then introduces one thing at a time', () => {
     const met: Part[] = [], seen: Partial<Record<Part, boolean>> = {};

@@ -67,6 +67,7 @@ export class Paints {
       for (const n of ['cast-small', 'cast-big', 'guests', 'text']) this.repaints.release(n);
       for (const a of [...cast.atlases, guests.atlas, text.atlas]) this.repaints.adopt(a);
       cast.prewarm();
+      guests.prewarm();
       this.art = { ...this.art, cast, guests, text, fx: this.fx };
       this.bgKey = '';
     }
