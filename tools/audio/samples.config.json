@@ -1,0 +1,20 @@
+{
+  "comment": "Which recordings of VCSL (CC0 1.0) this game uses. Run: node tools/audio/import-samples.mjs. 'match' is a regular expression on the path; 'seconds' is how much is kept.",
+  "instruments": {
+    "fue": { "match": "Baroque Soprano Recorder/Sustain/.*\\.wav$", "seconds": 2.6, "pitched": true, "low": 72, "high": 98 },
+    "koto": { "match": "Dan Tranh/Normal/[A-G]#?[1-4]_f_1\\.wav$", "seconds": 2.6, "pitched": true, "low": 45, "high": 90 },
+    "shami": { "match": "Strumstick/Finger/.*_vl3_rr\\d\\.wav$", "seconds": 1.6, "pitched": true, "low": 36, "high": 80 },
+    "odaiko": { "match": "Bass Drum 2/bassdrum_hit_(ff|f|mf1)\\.wav$", "seconds": 2.4 },
+    "odaiko2": { "match": "Bass Drum 1/BDrumNew_hit_v7_rr\\d_Sum\\.wav$", "seconds": 1.8 },
+    "chudaiko": { "match": "Tom 2/Stick/TomL_HitS_v[34]_rr\\d_Mid\\.wav$", "seconds": 1.2 },
+    "kodaiko": { "match": "Tom 1/Stick/TomH_HitS_v[34]_rr\\d_Mid\\.wav$", "seconds": 1.0 },
+    "fuchi": { "match": "Tom 2/TomL_rimS_v4_rr\\d_Mid\\.wav$", "seconds": 0.5 },
+    "shime": { "match": "Rope Tension/Low/RopeSnare_low_ns_Main_vl[23]_rr\\d\\.wav$", "seconds": 0.7 },
+    "kane": { "match": "Agogo Bells/Agogo_High_v[123]_rr1_Mid\\.wav$", "seconds": 0.9 },
+    "clap": { "match": "Claps/Clap_rr[1-4]\\.wav$", "seconds": 0.5 },
+    "clave": { "match": "Claves/Claves1_Hit_v[23]_rr1_Mid\\.wav$", "seconds": 0.5 },
+    "crash": { "match": "Clash Cymbals 1/cymbal_crash1_mf1\\.wav$", "seconds": 3.0 },
+    "swell": { "match": "Suspended Cymbal 1/susCymb1_cresc_1\\.5s\\.wav$", "seconds": 3.4 },
+    "whistle": { "match": "Ball Whistle/Main_BallWhistle_Short-001\\.wav$", "seconds": 1.0 }
+  }
+}

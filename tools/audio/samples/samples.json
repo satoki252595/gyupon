@@ -1,0 +1,449 @@
+{
+ "source": "https://github.com/sgossner/VCSL",
+ "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+ "licence": "CC0-1.0",
+ "instruments": {
+  "fue": [
+   {
+    "file": "fue/SopRecorder_Sus_C4_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C4_rr1_Main.wav",
+    "midi": 71.981,
+    "sure": 0.999
+   },
+   {
+    "file": "fue/SopRecorder_Sus_C6_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C6_rr1_Main.wav",
+    "midi": 72.093,
+    "sure": 0.994
+   },
+   {
+    "file": "fue/SopRecorder_Sus_D4_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_D4_rr1_Main.wav",
+    "midi": 74.019,
+    "sure": 1
+   },
+   {
+    "file": "fue/SopRecorder_Sus_D5_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_D5_rr1_Main.wav",
+    "midi": 74.048,
+    "sure": 0.999
+   },
+   {
+    "file": "fue/SopRecorder_Sus_E5_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_E5_rr1_Main.wav",
+    "midi": 76.011,
+    "sure": 0.998
+   },
+   {
+    "file": "fue/SopRecorder_Sus_E4_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_E4_rr1_Main.wav",
+    "midi": 76.045,
+    "sure": 0.999
+   },
+   {
+    "file": "fue/SopRecorder_Sus_Fs4_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_F#4_rr1_Main.wav",
+    "midi": 78.079,
+    "sure": 0.999
+   },
+   {
+    "file": "fue/SopRecorder_Sus_Gs4_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_G#4_rr1_Main.wav",
+    "midi": 80.025,
+    "sure": 1
+   },
+   {
+    "file": "fue/SopRecorder_Sus_As4_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_A#4_rr1_Main.wav",
+    "midi": 82.073,
+    "sure": 1
+   },
+   {
+    "file": "fue/SopRecorder_Sus_As5_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_A#5_rr1_Main.wav",
+    "midi": 82.107,
+    "sure": 0.998
+   },
+   {
+    "file": "fue/SopRecorder_Sus_C5_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C5_rr1_Main.wav",
+    "midi": 84.012,
+    "sure": 1
+   },
+   {
+    "file": "fue/SopRecorder_Sus_Fs5_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_F#5_rr1_Main.wav",
+    "midi": 89.991,
+    "sure": 0.999
+   },
+   {
+    "file": "fue/SopRecorder_Sus_G5_rr1_Main.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_G5_rr1_Main.wav",
+    "midi": 91.032,
+    "sure": 1
+   }
+  ],
+  "koto": [
+   {
+    "file": "koto/B1_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/B1_f_1.wav",
+    "midi": 47.019,
+    "sure": 0.948
+   },
+   {
+    "file": "koto/Cs2_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/C#2_f_1.wav",
+    "midi": 49.331,
+    "sure": 0.973
+   },
+   {
+    "file": "koto/Ds2_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/D#2_f_1.wav",
+    "midi": 51.409,
+    "sure": 0.95
+   },
+   {
+    "file": "koto/Fs2_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/F#2_f_1.wav",
+    "midi": 54.233,
+    "sure": 0.988
+   },
+   {
+    "file": "koto/Gs2_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/G#2_f_1.wav",
+    "midi": 56.319,
+    "sure": 0.977
+   },
+   {
+    "file": "koto/B2_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/B2_f_1.wav",
+    "midi": 59.32,
+    "sure": 0.996
+   },
+   {
+    "file": "koto/Cs3_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/C#3_f_1.wav",
+    "midi": 61.737,
+    "sure": 0.993
+   },
+   {
+    "file": "koto/Ds3_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/D#3_f_1.wav",
+    "midi": 63.22,
+    "sure": 0.993
+   },
+   {
+    "file": "koto/Fs3_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/F#3_f_1.wav",
+    "midi": 66.003,
+    "sure": 0.998
+   },
+   {
+    "file": "koto/Gs3_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/G#3_f_1.wav",
+    "midi": 67.99,
+    "sure": 0.999
+   },
+   {
+    "file": "koto/B3_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/B3_f_1.wav",
+    "midi": 71.095,
+    "sure": 0.991
+   },
+   {
+    "file": "koto/Cs4_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/C#4_f_1.wav",
+    "midi": 73.021,
+    "sure": 0.997
+   },
+   {
+    "file": "koto/Ds4_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/D#4_f_1.wav",
+    "midi": 75.067,
+    "sure": 0.993
+   },
+   {
+    "file": "koto/Fs4_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/F#4_f_1.wav",
+    "midi": 77.951,
+    "sure": 0.99
+   },
+   {
+    "file": "koto/Gs4_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/G#4_f_1.wav",
+    "midi": 79.984,
+    "sure": 0.999
+   },
+   {
+    "file": "koto/B4_f_1.flac",
+    "from": "Chordophones/Zithers/Dan Tranh/Normal/B4_f_1.wav",
+    "midi": 82.906,
+    "sure": 0.996
+   }
+  ],
+  "shami": [
+   {
+    "file": "shami/Strumstick_Finger_Str1_Main_D2_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_D2_vl3_rr1.wav",
+    "midi": 50.103,
+    "sure": 0.982
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_E3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_E3_vl3_rr1.wav",
+    "midi": 52.035,
+    "sure": 0.998
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str1_Main_E2_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_E2_vl3_rr1.wav",
+    "midi": 52.081,
+    "sure": 0.994
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str1_Main_Fs2_vl3_rr2.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_F#2_vl3_rr2.wav",
+    "midi": 54.045,
+    "sure": 0.998
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str1_Main_G2_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_G2_vl3_rr1.wav",
+    "midi": 55.064,
+    "sure": 0.997
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str2_Main_A2_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_A2_vl3_rr1.wav",
+    "midi": 57.1,
+    "sure": 0.951
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str2_Main_B2_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_B2_vl3_rr1.wav",
+    "midi": 59.038,
+    "sure": 0.979
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str2_Main_Cs3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_C#3_vl3_rr1.wav",
+    "midi": 61.078,
+    "sure": 0.986
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str2_Main_D3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_D3_vl3_rr1.wav",
+    "midi": 62.156,
+    "sure": 0.971
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_Fs4_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_F#4_vl3_rr1.wav",
+    "midi": 66.026,
+    "sure": 0.998
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_Fs3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_F#3_vl3_rr1.wav",
+    "midi": 66.03,
+    "sure": 0.998
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_G3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_G3_vl3_rr1.wav",
+    "midi": 67.026,
+    "sure": 0.998
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_A4_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_A4_vl3_rr1.wav",
+    "midi": 69.003,
+    "sure": 0.994
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_A3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_A3_vl3_rr1.wav",
+    "midi": 69.062,
+    "sure": 0.993
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_B3_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_B3_vl3_rr1.wav",
+    "midi": 71.043,
+    "sure": 0.998
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_Cs4_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_C#4_vl3_rr1.wav",
+    "midi": 73.045,
+    "sure": 0.996
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_D4_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_D4_vl3_rr1.wav",
+    "midi": 74.067,
+    "sure": 0.996
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_E4_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_E4_vl3_rr1.wav",
+    "midi": 76.043,
+    "sure": 0.995
+   },
+   {
+    "file": "shami/Strumstick_Finger_Str3_Main_G4_vl3_rr1.flac",
+    "from": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_G4_vl3_rr1.wav",
+    "midi": 78.999,
+    "sure": 0.996
+   }
+  ],
+  "odaiko": [
+   {
+    "file": "odaiko/bassdrum_hit_f.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 2/bassdrum_hit_f.wav"
+   },
+   {
+    "file": "odaiko/bassdrum_hit_ff.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 2/bassdrum_hit_ff.wav"
+   },
+   {
+    "file": "odaiko/bassdrum_hit_mf1.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 2/bassdrum_hit_mf1.wav"
+   }
+  ],
+  "odaiko2": [
+   {
+    "file": "odaiko2/BDrumNew_hit_v7_rr1_Sum.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr1_Sum.wav"
+   },
+   {
+    "file": "odaiko2/BDrumNew_hit_v7_rr2_Sum.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr2_Sum.wav"
+   }
+  ],
+  "chudaiko": [
+   {
+    "file": "chudaiko/TomL_HitS_v3_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v3_rr1_Mid.wav"
+   },
+   {
+    "file": "chudaiko/TomL_HitS_v3_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v3_rr2_Mid.wav"
+   },
+   {
+    "file": "chudaiko/TomL_HitS_v4_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v4_rr1_Mid.wav"
+   },
+   {
+    "file": "chudaiko/TomL_HitS_v4_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v4_rr2_Mid.wav"
+   }
+  ],
+  "kodaiko": [
+   {
+    "file": "kodaiko/TomH_HitS_v3_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v3_rr1_Mid.wav"
+   },
+   {
+    "file": "kodaiko/TomH_HitS_v3_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v3_rr2_Mid.wav"
+   },
+   {
+    "file": "kodaiko/TomH_HitS_v4_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v4_rr1_Mid.wav"
+   },
+   {
+    "file": "kodaiko/TomH_HitS_v4_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v4_rr2_Mid.wav"
+   }
+  ],
+  "fuchi": [
+   {
+    "file": "fuchi/TomL_rimS_v4_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 2/TomL_rimS_v4_rr1_Mid.wav"
+   },
+   {
+    "file": "fuchi/TomL_rimS_v4_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Tom 2/TomL_rimS_v4_rr2_Mid.wav"
+   }
+  ],
+  "shime": [
+   {
+    "file": "shime/RopeSnare_low_ns_Main_vl2_rr1.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_ns_Main_vl2_rr1.wav"
+   },
+   {
+    "file": "shime/RopeSnare_low_ns_Main_vl2_rr2.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_ns_Main_vl2_rr2.wav"
+   },
+   {
+    "file": "shime/RopeSnare_low_ns_Main_vl3_rr1.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_ns_Main_vl3_rr1.wav"
+   },
+   {
+    "file": "shime/RopeSnare_low_ns_Main_vl3_rr2.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_ns_Main_vl3_rr2.wav"
+   }
+  ],
+  "kane": [
+   {
+    "file": "kane/Agogo_High_v1_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Agogo Bells/Agogo_High_v1_rr1_Mid.wav"
+   },
+   {
+    "file": "kane/Agogo_High_v2_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Agogo Bells/Agogo_High_v2_rr1_Mid.wav"
+   },
+   {
+    "file": "kane/Agogo_High_v3_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Agogo Bells/Agogo_High_v3_rr1_Mid.wav"
+   }
+  ],
+  "clap": [
+   {
+    "file": "clap/Clap_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav"
+   },
+   {
+    "file": "clap/Clap_rr2.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr2.wav"
+   },
+   {
+    "file": "clap/Clap_rr3.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr3.wav"
+   },
+   {
+    "file": "clap/Clap_rr4.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr4.wav"
+   }
+  ],
+  "clave": [
+   {
+    "file": "clave/Claves1_Hit_v2_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Claves/Claves1_Hit_v2_rr1_Mid.wav"
+   },
+   {
+    "file": "clave/Claves1_Hit_v3_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Claves/Claves1_Hit_v3_rr1_Mid.wav"
+   }
+  ],
+  "crash": [
+   {
+    "file": "crash/cymbal_crash1_mf1.flac",
+    "from": "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_mf1.wav"
+   }
+  ],
+  "swell": [
+   {
+    "file": "swell/susCymb1_cresc_1_5s.flac",
+    "from": "Idiophones/Struck Idiophones/Suspended Cymbal 1/susCymb1_cresc_1.5s.wav"
+   }
+  ],
+  "whistle": [
+   {
+    "file": "whistle/Main_BallWhistle_Short-001.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ball Whistle/Main_BallWhistle_Short-001.wav"
+   }
+  ]
+ }
+}
