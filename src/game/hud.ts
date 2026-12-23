@@ -282,7 +282,7 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
 /** The star of the run: it hangs in the middle, swells and brightens with every great shot. */
 function drawLantern(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
   const { text, guests, fx } = a;
-  const l = h.lantern, b = h.of('store'), full = h.full, fin = s.phase === 'finale';
+  const l = h.lantern, b = h.of('store'), full = h.full, fin = h.inFinale;
   if (l.burst < 0) popped(ctx, l.x, l.y, h.there.store, () => {
     const k = l.k * (1 + b * 0.28) * (1 + Math.sin(t * 3.1) * 0.02 * (1 + full * 2)), glow = (96 + full * 190) * (1 + b * 0.5) * (fin ? 1.4 : 1);
     ctx.save();
