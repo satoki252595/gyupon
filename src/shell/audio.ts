@@ -83,6 +83,8 @@ export interface ShellAudioOptions {
   base?: string;
   /** The track that plays first. It is loaded first and stands in while another one is on its way. */
   first?: string;
+  /** Effects of the first seconds: a few small files that come before the first track. */
+  early?: readonly string[];
   /** Creates the level meter (costs a little; the debug switch turns it on). */
   meter?: boolean;
   onUnlock?: () => void;
@@ -123,10 +125,11 @@ export class ShellAudio {
     const add = (key: string, f: { file: string; v: string }): void => {
       this.wanted.push({ key, url: `${this.base}${f.file}?v=${f.v}` });
     };
-    // in the order of need: the first track, the effects, then the rest of the music
-    const { first } = opts;
+    // in the order of need: what the first taps play, the first track, the effects, then the rest of the music
+    const { first, early = [] } = opts;
+    for (const n of early) add(`sfx:${n}`, this.manifest.sfx[n]!);
     if (first) this.manifest.tracks[first]!.layers.forEach((l, i) => add(`${first}:${i}`, l));
-    for (const [name, s] of Object.entries(this.manifest.sfx)) add(`sfx:${name}`, s);
+    for (const [name, s] of Object.entries(this.manifest.sfx)) if (!early.includes(name)) add(`sfx:${name}`, s);
     for (const [id, t] of Object.entries(this.manifest.tracks)) if (id !== first) t.layers.forEach((l, i) => add(`${id}:${i}`, l));
     const onTap = (): void => {
       if (this.wantRunning && this.state !== 'running') this.unlock();

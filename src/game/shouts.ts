@@ -27,11 +27,15 @@ export interface Shout {
   plate?: boolean;
   /** Colour of the edge of a card or plate. */
   edge?: string;
+  /** Called once, when it has been on the screen long enough to be read. */
+  onRead?: () => void;
 }
 interface Live extends Shout { t: number; y: number }
 
 const halfOf = (s: Shout): number => (s.pic ? CARD_H / 2 : s.plate ? s.size * 0.5 + 12 : s.size * 0.55);
 const lowOf = (s: Shout): number => (s.sub && !s.pic ? s.size * 0.6 + 40 : halfOf(s));
+/** Seconds until somebody has read a card. */
+const READ = 1;
 const LEAST = 0.5; // seconds a word stays even if an equal one waits
 const CARD_H = 132;
 
@@ -75,6 +79,7 @@ export class Shouts {
     const cur = this.now;
     if (!cur) return;
     cur.t += dt;
+    if (cur.onRead && cur.t >= READ) { const f = cur.onRead; delete cur.onRead; f(); }
     if (this.next && cur.t >= LEAST && this.next.prio >= cur.prio) this.show(this.next);
     else if (cur.t >= cur.life) {
       this.now = null;

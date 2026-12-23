@@ -4,6 +4,7 @@
  * come yet stands there as its shape and says how it is earned. Real buttons over the canvas.
  */
 import { CAST } from '../art/cast';
+import { Armed } from './arm';
 import { dress, dressAll, itemOf, ITEMS, nextItem, type Dex } from './dex';
 import { fmt } from './hud';
 import type { Art, View } from './view';
@@ -34,6 +35,7 @@ export function dexLayout(top: number, H: number): { friends: Box[]; cells: Box[
 
 export class Zukan {
   private readonly el = document.createElement('div');
+  private readonly armed = new Armed(this.el);
   private d: Dex | null = null;
   private L = dexLayout(0, 549);
   private friend = 0;
@@ -72,6 +74,7 @@ export class Zukan {
     this.el.hidden = false;
     this.label();
     this.fit(v);
+    this.armed.rest();
   }
   hide(): void {
     this.el.hidden = true;

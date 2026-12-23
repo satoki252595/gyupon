@@ -72,6 +72,8 @@ export class Share {
   private readonly parent: HTMLElement;
   private readonly onReady: () => void;
 
+  /** The full picture was closed. */
+  onClosed: () => void = () => undefined;
   constructor(parent: HTMLElement, onReady: () => void) {
     this.parent = parent;
     this.onReady = onReady;
@@ -136,6 +138,7 @@ export class Share {
     if (!this.box) return false;
     this.box.remove();
     this.box = null;
+    this.onClosed();
     return true;
   }
   private show(): void {

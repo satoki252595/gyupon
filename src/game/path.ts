@@ -5,6 +5,7 @@
  * picture under it is drawn on the canvas for wherever it stands.
  */
 import { drawRope } from '../art/effects';
+import { Armed } from './arm';
 import type { StageMode } from '../sim/rules';
 import type { SaveData } from './save';
 import { goalIcon } from './stage-pics';
@@ -16,6 +17,8 @@ type Ctx = CanvasRenderingContext2D;
 type P2 = [number, number];
 const TAU = Math.PI * 2;
 const STEP = 88, BOSS = 128, SIGN = 74, TOP = 150, FOOT = 128;
+/** Height of the band with the name of the page, under the notch. */
+const HEAD = 74;
 
 interface Node { m: StageMode; x: number; /** Height above the foot of the page, world units. */ up: number; r: number }
 /** The page is the same for every phone: 375 wide, so tall. */
@@ -48,6 +51,9 @@ const CSS = `
 export class Path {
   private readonly el = document.createElement('div');
   private readonly page = document.createElement('div');
+  private readonly armed = new Armed(this.page);
+  /** The scroller begins below the band, this many px down: under it nothing can be tapped. */
+  private head = 0;
   private k = 1;
   private d: SaveData | null = null;
   private now: StageMode | null = null;
@@ -88,7 +94,8 @@ export class Path {
     this.el.hidden = false;
     this.fit(v);
     const to = NODES.find((n) => n.m === (at ?? this.now ?? STAGE_ORDER.at(-1)))!;
-    this.el.scrollTop = (tall - to.up) * this.k - this.el.clientHeight * 0.52;
+    this.el.scrollTop = (tall - to.up) * this.k - (this.el.clientHeight + this.head) * 0.52;
+    this.armed.rest();
   }
   hide(): void {
     this.el.hidden = true;
@@ -97,12 +104,14 @@ export class Path {
   fit(v: View): void {
     if (this.el.hidden) return;
     this.k = v.k;
-    this.page.style.height = `${tall * v.k}px`;
+    this.head = v.oy + HEAD * v.k;
+    this.el.style.top = `${this.head}px`;
+    this.page.style.height = `${tall * v.k - this.head}px`;
     [...this.page.children].forEach((e, i) => {
       const n = NODES[i]!, s = (e as HTMLElement).style;
       // the name beside a lantern belongs to its button
       const x0 = isBoss(n.m) ? 60 : n.x < 187 ? 22 : 82, w = isBoss(n.m) ? 255 : 271, h = isBoss(n.m) ? 122 : 80;
-      s.left = `${x0 * v.k + v.ox}px`; s.width = `${w * v.k}px`; s.height = `${h * v.k}px`; s.top = `${(tall - n.up - h / 2) * v.k}px`;
+      s.left = `${x0 * v.k + v.ox}px`; s.width = `${w * v.k}px`; s.height = `${h * v.k}px`; s.top = `${(tall - n.up - h / 2) * v.k - this.head}px`;
     });
   }
 
@@ -202,9 +211,10 @@ export class Path {
 
   /** Name of the page and the stars so far, over whatever scrolls by. */
   private strip(ctx: Ctx, a: Art, v: View, d: SaveData): void {
-    const top = v.oy / v.k, W = v.fullW, gr = ctx.createLinearGradient(0, 0, 0, top + 74);
-    gr.addColorStop(0, 'rgba(16,6,44,.92)'); gr.addColorStop(0.7, 'rgba(16,6,44,.8)'); gr.addColorStop(1, 'rgba(16,6,44,0)');
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, top + 74);
+    const top = v.oy / v.k, W = v.fullW, h = top + HEAD, gr = ctx.createLinearGradient(0, h - 16, 0, h);
+    // nothing shows through behind the title; only its lower edge is soft
+    gr.addColorStop(0, 'rgb(24,10,58)'); gr.addColorStop(1, 'rgba(24,10,58,0)');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, h);
     a.text.draw(ctx, 'みちゆき', W / 2, top + 30, 30, { style: 'gold' });
     star(ctx, v.ox / v.k + 24, top + 30, 11, true);
     a.text.draw(ctx, `${starSum(d)}/${STAGE_ORDER.length * 3}`, v.ox / v.k + 40, top + 31, 17, { style: 'white', align: 'left' });

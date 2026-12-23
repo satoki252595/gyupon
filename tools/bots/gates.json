@@ -128,6 +128,22 @@
     {"name":"festival 678: slow beginner, first まつり / all points before it","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
     {"name":"festival 678: slow beginner, longest stretch with less than 3 % more","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
     {"name":"festival 678: slow beginner, share of the finale","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
+
+    {"name":"festival 549: very first festival, first まつり by 25 s","policy":"novice_watched","stage":0,"seed":5001,"games":200,"metric":"first25","min":0.9},
+    {"name":"festival 549: very first festival, second まつり by 62 s","policy":"novice_watched","stage":0,"seed":5001,"games":200,"metric":"second62","min":0.9},
+    {"name":"festival 549: very first festival, first まつり / all points before it","policy":"novice_watched","stage":0,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
+    {"name":"festival 549: very first festival, longest stretch with less than 3 % more","policy":"novice_watched","stage":0,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
+    {"name":"festival 549: very first festival, share of the finale","policy":"novice_watched","stage":0,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
+    {"name":"festival 666: very first festival, first まつり by 25 s","policy":"novice_watched","stage":10,"seed":5001,"games":200,"metric":"first25","min":0.9},
+    {"name":"festival 666: very first festival, second まつり by 62 s","policy":"novice_watched","stage":10,"seed":5001,"games":200,"metric":"second62","min":0.9},
+    {"name":"festival 666: very first festival, first まつり / all points before it","policy":"novice_watched","stage":10,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
+    {"name":"festival 666: very first festival, longest stretch with less than 3 % more","policy":"novice_watched","stage":10,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
+    {"name":"festival 666: very first festival, share of the finale","policy":"novice_watched","stage":10,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
+    {"name":"festival 678: very first festival, first まつり by 25 s","policy":"novice_watched","stage":20,"seed":5001,"games":200,"metric":"first25","min":0.9},
+    {"name":"festival 678: very first festival, second まつり by 62 s","policy":"novice_watched","stage":20,"seed":5001,"games":200,"metric":"second62","min":0.9},
+    {"name":"festival 678: very first festival, first まつり / all points before it","policy":"novice_watched","stage":20,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
+    {"name":"festival 678: very first festival, longest stretch with less than 3 % more","policy":"novice_watched","stage":20,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
+    {"name":"festival 678: very first festival, share of the finale","policy":"novice_watched","stage":20,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
     {"name":"festival 678: noisy human, share of the finale","policy":"human_watched","stage":20,"seed":5001,"games":200,"metric":"share","agg":"p50","min":0.25,"max":0.45}
   ]
 }

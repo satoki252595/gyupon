@@ -8,7 +8,7 @@ import { sunburst } from '../art/effects';
 import { goalLeft, lampsNeeded, LESSONS, T, worth, type State } from '../sim/rules';
 import { goalIcon, goalShare } from './stage-pics';
 import { W, type Art } from './view';
-import { HELLO, HELLO_SIZE, LESSON_TEXT, PAID, TAG_SIZE, worthTag } from './words';
+import { LAST, LAST_SIZE, HELLO, HELLO_SIZE, LESSON_TEXT, PAID, TAG_SIZE, worthTag } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -26,6 +26,8 @@ interface Mote { x: number; y: number; bx: number; by: number; t: number; life: 
 /** Where the bubble of a newcomer points. */
 const HELLO_X = { rope: 298, streak: 104, store: 196 };
 const HELLO_TIME = 2.6;
+/** So many lanterns still stand in a row; more are counted. */
+const ROW = 5;
 const HOME = { x: 196, y: 47 };
 /** The finale counts its points for this long. */
 const COUNT_TIME = 1.8;
@@ -255,10 +257,18 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
     if (run) {
       popped(ctx, 60, 71, h.there.streak, () => {
         // one row of lanterns on a cord, all the game long: when every one burns, the fever begins
-        const all = lampsNeeded(s), gap = Math.min(22, 92 / (all - 1)), k = Math.min(1, gap / 17 + 0.12), end = 25 + (all - 1) * gap;
+        const all = lampsNeeded(s);
+        if (all > ROW) {
+          // too many for a row: one lantern, and how many are still missing
+          light(ctx, a, 28, 72, true, t, h.of('streak'), s.fever > 0, 1.25);
+          if (s.fever <= 0) text.draw(ctx, `あと ${all - s.lamps}`, 45, 73, 18 * (1 + h.of('streak') * 0.15), { style: 'white', fix: 18, align: 'left', maxW: 70 });
+          if (h.knows('streak') && s.streak > 0) text.draw(ctx, '×' + (1 + s.streak), 134, 72, 22 * (1 + h.of('streak') * 0.35), { style: 'pink', fix: 24, maxW: 34 });
+          return;
+        }
+        const gap = 22, end = 25 + (all - 1) * gap;
         ctx.strokeStyle = 'rgba(255,248,232,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(14, 62); ctx.quadraticCurveTo((14 + end) / 2, 68, end + 11, 62); ctx.stroke();
         if (h.knows('streak') && s.streak > 0) text.draw(ctx, '×' + (1 + s.streak), end + 25, 72, 22 * (1 + h.of('streak') * 0.35), { style: 'pink', fix: 24, maxW: 34 });
-        for (let i = 0; i < all; i++) light(ctx, a, 25 + i * gap, 72, i < s.lamps, t, i === Math.max(1, s.lamps) - 1 ? h.of('streak') : 0, s.fever > 0, k);
+        for (let i = 0; i < all; i++) light(ctx, a, 25 + i * gap, 72, i < s.lamps, t, i === Math.max(1, s.lamps) - 1 ? h.of('streak') : 0, s.fever > 0);
       });
       popped(ctx, 298, 72, h.there.rope, () => {
         for (let i = 0; i < T.charges; i++) {
@@ -347,7 +357,9 @@ function drawLantern(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
     ctx.drawImage(fx.glows[1]!, l.x + shake - 34 * k, l.y - 32 * k, 68 * k, 64 * k);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    text.draw(ctx, '×' + h.multShown, l.x + shake, l.y + 1, (19 + full * 13) * (fin ? 1.35 : 1) * (1 + b * 0.3), { style: 'white', fix: (19 + full * 13) * (fin ? 1.35 : 1), maxW: 60 * l.k + (fin ? 30 : 0) });
+    // it counts at the end, unlike the tag under it, which counts now
+    if (!fin) text.draw(ctx, LAST, l.x, l.y - 11 - full * 8, LAST_SIZE, { style: 'white' });
+    text.draw(ctx, '×' + h.multShown, l.x + shake, l.y + (fin ? 1 : 5), (19 + full * 13) * (fin ? 1.35 : 1) * (1 + b * 0.3), { style: 'white', fix: (19 + full * 13) * (fin ? 1.35 : 1), maxW: 60 * l.k + (fin ? 30 : 0) });
     if (!fin && h.gain.t >= 0 && h.gain.t < 0.9) { ctx.globalAlpha = Math.min(1, (0.9 - h.gain.t) * 4); text.draw(ctx, '+' + h.gain.n, l.x + 48 * l.k, l.y - 14 - ease(h.gain.t * 2) * 10, 22, { style: 'gold' }); ctx.globalAlpha = 1; }
   });
   else if (fin) {

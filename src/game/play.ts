@@ -9,6 +9,7 @@ import type { FrameInfo } from '../shell';
 import { forecast, type Forecast } from '../sim/forecast';
 import { act, DT, hasRope, hullAround, inPoly, lampsNeeded, LESSONS, preview, R, ropeOf, step, T, worth, type Command, type Ev, type Flyer, type Point, type Preview, type StageMode, type State, type Walker } from '../sim/rules';
 import { Board } from './board';
+import { Cards } from './cards';
 import * as guide from './guide';
 import { drawHud, HudState, type Part, type Seen } from './hud';
 import { Shouts, type Shout } from './shouts';
@@ -62,6 +63,7 @@ interface Tag { n: number; x: number; y: number; bump: number; hold: number; fro
 export class Play {
   readonly s: State;
   readonly shouts = new Shouts();
+  private readonly cards: Cards;
   readonly hud: HudState;
   time = 0;
   /** Set by the debug bots: commands before every step. */
@@ -91,7 +93,6 @@ export class Play {
   private nod = 9;
   /** Cosmetic clock of the last picture. */
   private seenAt = 0;
-  private lastCard = -99;
   /** No loop worth showing was found: look again after this many seconds. */
   private hintRest = 0;
   private dark = 0;
@@ -128,6 +129,7 @@ export class Play {
     this.s = s;
     this.host = host;
     this.goldT = s.mode === 'run' ? goldAt(s.seed) : null;
+    this.cards = new Cards(this.shouts, () => host.told(), (k) => host.onTold(k));
     this.hud = new HudState(host.seen(), (p) => host.onSeen(p));
     this.hud.onStored = () => host.sound('store');
     this.hud.onTick = (step) => host.sound('tick', { step, gain: 1.2 });
@@ -158,12 +160,12 @@ export class Play {
   }
   private intro: { t: number; f: () => void }[] = [];
   /** A stage begins: its name, what it asks for and the ropes; then a help, then its one card. */
-  welcome(m: StageMode, first: boolean): void {
+  welcome(m: StageMode, first: boolean, onMet: () => void): void {
     const { s } = this;
     this.say({ str: lineOf(m), over: nameOf(m), sub: `なわは ${s.loopsLeft}ほん`, size: words.GOAL_SIZE, style: 'gold', prio: 4, life: 1.7, y: s.H * 0.4 });
     let t = 1.75;
     if (s.bonus) { this.intro.push({ t, f: () => { this.host.sound('store'); this.say({ ...words.SHOUTS.help, sub: `+${s.bonus}ほん`, prio: 4, life: 1.2, y: s.H * 0.4 }); } }); t += 1.25; }
-    if (first) this.intro.push({ t, f: () => { this.lastCard = this.time; this.card(titleOf(m), tipOf(m), stagePic(this.host.art(), m), { life: 4.5, prio: 3 }); } });
+    if (first) this.intro.push({ t, f: () => this.cards.show(this.card(titleOf(m), tipOf(m), stagePic(this.host.art(), m), { life: 4.5, prio: 3 }), onMet) });
   }
 
   // ------------------------------------------------------------ commands
@@ -256,6 +258,8 @@ export class Play {
     this.ropes = s.ropes;
     this.shouts.lid = this.hud.hello ? 40 : 0;
     this.shouts.update(dt);
+    this.cards.update(dt);
+    this.remind();
     fx.update(dt);
     // a newcomer on the strip waits for cards, for big words, and for words in its own place
     const now = this.shouts.now;
@@ -402,20 +406,26 @@ export class Play {
   private say(s: Shout): void {
     this.shouts.say(s);
   }
-  private card(str: string, sub: string, pic: NonNullable<Shout['pic']>, o: Partial<Shout> = {}): void {
-    this.say({ str, sub, size: words.CARD_SIZE, style: 'gold', prio: 2, life: this.host.good() < 3 ? 2 : 1.5, pic, ...o });
+  private card(str: string, sub: string, pic: NonNullable<Shout['pic']>, o: Partial<Shout> = {}): Shout {
+    return { str, sub, size: words.CARD_SIZE, style: 'gold', prio: 2, life: this.host.good() < 3 ? 2 : 1.5, pic, ...o };
   }
-  /**
-   * A thing explains itself with a full card once in the life of a save, and never two within ten
-   * seconds. Every other time one short line on a plate, or nothing where the picture says it all.
-   */
+  /** See cards.ts: a full card once, a short line on a plate after that. */
   private explain(key: words.CardKey, pic: () => NonNullable<Shout['pic']>, o: Partial<Shout> = {}, text: Partial<words.CardText> = {}): void {
     const c = { ...words.CARDS[key], ...text };
-    if (!this.host.told()[key] && this.time - this.lastCard >= 10) {
-      this.lastCard = this.time;
-      this.host.onTold(key);
-      this.card(c.title, c.sub, pic(), { edge: c.edge, ...o });
-    } else if (c.short) this.say({ str: c.short, size: words.PLATE_SIZE, style: 'gold', plate: true, prio: 2, ...o, edge: c.edge, life: 0.7 });
+    this.cards.explain(key, () => this.card(c.title, c.sub, pic(), { edge: c.edge, ...o }),
+      c.short ? { str: c.short, size: words.PLATE_SIZE, style: 'gold', plate: true, prio: 2, ...o, edge: c.edge, life: 0.7 } : null);
+  }
+  /** A guest whose card has not been read yet explains itself as soon as there is a quiet moment. */
+  private remind(): void {
+    const { s } = this, { giant, bell } = s;
+    if (s.phase !== 'play' || !(giant || bell) || !this.cards.free || this.shouts.now || this.hud.hello || s.drawing || s.flyers.length) return;
+    if (giant && !this.cards.isTold('giant') && s.t - giant.born > 1) this.introduce('giant', giant.c);
+    else if (bell && !this.cards.isTold('bell') && s.t - bell.born > 1) this.introduce('bell', bell.c);
+  }
+  private introduce(kind: 'giant' | 'bell', c: number): void {
+    const { s } = this, a = this.host.art(), o = { prio: 3, life: 1.9 };
+    if (kind === 'giant') this.explain('giant', () => guide.pics.giant(a, c), o, { sub: words.subFor(c) });
+    else this.explain('bell', () => guide.pics.bell(a, s.cfg.strictBell ? c : null), o, s.cfg.strictBell ? { sub: words.OWN_BELL } : {});
   }
 
   private handle(e: Ev): void {
@@ -511,7 +521,7 @@ export class Play {
         host.sound('streak', { step: Math.min(8, Math.round((e.n / e.need) * 8)) });
         // one more shot, by lanterns or by four good shots in a row
         if (e.n === e.need - 1 || (s.fevers > 0 && s.streak === T.feverStreak - 1)) this.say({ ...words.SHOUTS.lamp2, prio: s.fevers ? 2 : 3, life: 1.1 });
-        else if (e.n === 1 && !host.told().lamp) { host.onTold('lamp'); this.say({ ...words.SHOUTS.lamp1, prio: 3, life: 1.6 }); }
+        else if (e.n === 1 && !host.told().lamp) this.say({ ...words.SHOUTS.lamp1, prio: 3, life: 1.6, onRead: () => host.onTold('lamp') });
         break;
       case 'streakEnd': this.hud.beat('streak'); break;
       case 'refund': this.hud.refund(); break;
@@ -630,7 +640,7 @@ export class Play {
         this.hud.fire();
         break;
       }
-      case 'tutMiss': this.card(words.LESSON_CARDS.miss.title, words.LESSON_CARDS.miss.sub, guide.pics.friends(a, 0), { life: 1.1, y: s.H - 84 }); break;
+      case 'tutMiss': this.say(this.card(words.LESSON_CARDS.miss.title, words.LESSON_CARDS.miss.sub, guide.pics.friends(a, 0), { life: 1.1, y: s.H - 84 })); break;
       case 'lesson':
         this.hint = null; this.idle = 0;
         if (!e.again) host.sound('streak', { step: 3 + e.n });
@@ -665,7 +675,7 @@ export class Play {
       // the practice only takes a mixed loop that throws the right one
       const c = words.LESSON_CARDS[e.kind === 'bunch' ? 'same' : 'wrong'];
       host.sound('tickle');
-      this.card(c.title, c.sub, guide.pics.loop(a), { edge: '#b9a9dd', ...y });
+      this.say(this.card(c.title, c.sub, guide.pics.loop(a), { edge: '#b9a9dd', ...y }));
     } else if (e.kind === 'none') this.explain('none', () => guide.pics.loop(a), y);
     else if (e.kind === 'norope') this.explain('norope', () => guide.pics.rope(a), { life: 1.2 });
     else if (e.kind === 'small') { host.sound('tickle'); this.say({ ...words.SHOUTS.bigger, sub: `${e.total}ひき → ${T.finaleMin}ひき`, prio: 5, life: 1.1 }); }
@@ -705,8 +715,8 @@ export class Play {
     if (e.kind === 'giant') {
       this.rumble(8);
       if (s.giant) { a.fx.puff(s.giant.x, s.giant.y + 30, 10, 16); a.fx.ring(s.giant.x, s.giant.y, 80, '#fff', 0.5, 8); }
-      this.explain('giant', () => guide.pics.giant(a, e.c), o, { sub: words.subFor(e.c) });
-    } else if (e.kind === 'bell') this.explain('bell', () => guide.pics.bell(a, s.cfg.strictBell ? e.c : null), o, s.cfg.strictBell ? { sub: words.OWN_BELL } : {});
+      this.introduce('giant', e.c);
+    } else if (e.kind === 'bell') this.introduce('bell', e.c);
     else if (e.newcomer >= 0) this.explain('parade', () => guide.pics.parade(a, e.newcomer), o, { title: words.newcomer(e.newcomer), short: words.newcomer(e.newcomer) });
     else this.explain('parade', () => guide.pics.parade(a, s.walkers.find((w) => w.par)?.c ?? 0), o);
   }

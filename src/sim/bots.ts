@@ -13,7 +13,7 @@ import { act, createGame, DT, hasRope, step, type Command } from './rules.ts';
 export type Metrics = Record<string, number>;
 
 export const policies: string[] = ['idle', 'random', 'mash', 'gesture', 'rhythm', 'giantloop', 'giantfast', 'densest', 'maxn', 'nearest', 'greedy', 'planner', 'bank', 'nobank', 'setup', 'human', 'h_maxn', 'h_near', 'h_mindless'];
-policies.push('slow', 'human_watched', 'human_idle', 'slow_watched');
+policies.push('slow', 'human_watched', 'human_idle', 'slow_watched', 'novice_watched'); // novice: the slow one in the very first festival
 const MODES: Mode[] = ['run', 's1', 's2', 's3'];
 export const HEIGHTS = [549, 666, 678] as const;
 
@@ -48,8 +48,8 @@ export function playOne(policy: string, stage: number, seed: number, cfg?: Parti
  * which the total grows by less than 3 %.
  */
 function watch(who: string, seed: number, mode: Mode, H: number, idleFinale: boolean, cfg?: Partial<StageConfig>): Metrics {
-  const s = createGame(seed, mode, { W: 375, H, cfg });
-  const bot = players.makeBot(who, seed * 7 + 3) as { tick(s: unknown): Command[] };
+  const s = createGame(seed, mode, { W: 375, H, cfg, fresh: who === 'novice' });
+  const bot = players.makeBot(who === 'novice' ? 'slow' : who, seed * 7 + 3) as { tick(s: unknown): Command[] };
   let ropeWait = 0, quiet = 0, still = 0, evAt = 0, at = 0, last = 0, before = 0, fevers = 0, pre = 0, brought = -1;
   const came: number[] = [], total: number[] = [];
   while (s.phase !== 'over' && s.step < 60 * 130) {

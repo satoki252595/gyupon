@@ -91,6 +91,8 @@ export const SHOUTS = {
 export const worthTag = (n: number): string => `${n}ばい`;
 export const worthLine = (n: number): string => `てんすう ${n}ばい！`;
 export const TAG_SIZE = 17;
+/** On the big lantern, over its ×N. */
+export const LAST = 'さいごに', LAST_SIZE = 13;
 
 /** One line under a newcomer on the strip. */
 export const HELLO = {
@@ -191,6 +193,7 @@ export const festivalWords = (told: Told, taught: boolean, hello = !taught): Wor
   for (const k of ['start', 'gold', 'lamp2', 'bell', 'fever', 'giant', 'giantBig'] as const) shout(SHOUTS[k]);
   add(worthLine(1).replace('1', N), subSize(SHOUTS.fever.size), 'white');
   add(worthTag(1).replace('1', N), TAG_SIZE, 'white');
+  add(LAST, LAST_SIZE, 'white');
   if (!told.lamp) shout(SHOUTS.lamp1);
   cards(told, [...MISTAKES, 'norope', 'nopal', 'chestnut', 'giant', 'giantHit', 'bell', 'parade'], add, card);
   if (!told.parade) card(newcomer(3), '');

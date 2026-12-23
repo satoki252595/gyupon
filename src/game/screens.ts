@@ -3,6 +3,7 @@
  * buttons over it (large, focusable, never cut off by the home bar).
  */
 import { drawRope, sunburst } from '../art/effects';
+import { Armed } from './arm';
 import { goalLeft, RANKS, type Goal, type StageMode, type State } from '../sim/rules';
 import type { Item, nextItem } from './dex';
 import { fmt } from './hud';
@@ -23,7 +24,7 @@ const CSS = `
  text-shadow:0 2px 0 #8c1640,0 0 3px #8c1640,1px 1px 0 #8c1640,-1px 1px 0 #8c1640;background:linear-gradient(rgba(255,255,255,.34),rgba(255,255,255,.34)) center 5px/calc(100% - 34px) 11px no-repeat,linear-gradient(#ff8a6a,#ee2f62);
  border-radius:999px;box-shadow:0 0 0 3.500px #fff,0 8px 0 2px #7a1238,0 14px 22px rgba(10,2,30,.45)}
 .gs-overlay.gs-start-gate .gs-label{padding:18px 34px 17px;margin-bottom:calc(var(--gs-safe-bottom,0px)*.7 + 58px)}
-.gs-overlay.gs-start-gate .gs-link{opacity:.92}
+.gs-overlay.gs-start-gate .gs-link{opacity:.92;bottom:calc(var(--gs-safe-bottom,0px)*.7 + 4px)}
 .gs-overlay.gs-resume{background:rgba(20,8,50,.78)}
 .gs-overlay.gs-resume .gs-actions button{font:800 18px/1.1 "Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;min-height:52px;min-width:130px;padding:0 20px}
 .gs-overlay.gs-resume .gs-label{background:linear-gradient(#ff8a6a,#ee2f62);box-shadow:0 0 0 3.500px #fff,0 8px 0 2px #7a1238}
@@ -37,7 +38,7 @@ const CSS = `
 .gy-big{font-size:28px;min-height:68px;width:100%;max-width:330px}
 .gy-blue{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.3)) center 5px/calc(100% - 30px) 9px no-repeat,linear-gradient(#7fd4ff,#3a7bf0);text-shadow:0 2px 0 #1c3b8c,1px 1px 0 #1c3b8c,-1px 1px 0 #1c3b8c;box-shadow:0 0 0 3px #fff,0 6px 0 2px #1d2f78;font-size:19px;flex:1}
 .gy-blue:active{box-shadow:0 0 0 3px #fff,0 2px 0 2px #1d2f78}
-.gy-way{min-height:60px;font-size:22px;border-radius:26px;padding:10px 18px}
+.gy-way{min-height:60px;font-size:22px;border-radius:26px;padding:10px 6px}
 .gy-way small{font-size:14px;letter-spacing:0;text-shadow:none;color:#fff}
 .gy-way b{font-size:16px;color:#ffe23f;text-shadow:0 1px 0 #1c3b8c}
 .gy-day{flex-direction:column;align-items:flex-start;gap:2px;min-height:62px;width:100%;max-width:340px;border-radius:24px;padding:7px 16px;background:rgba(43,20,84,.94);box-shadow:0 0 0 3.500px #ffd23f,0 6px 0 2px #1d0f45;text-shadow:none;font-size:18px;color:#ffe27a}
@@ -71,6 +72,7 @@ interface ButtonSpec { label: string; cls: string; onTap: () => void; html?: str
 /** One panel of buttons; showing it again replaces what was there. */
 export class Buttons {
   readonly el = document.createElement('div');
+  private readonly armed = new Armed(this.el);
   constructor(parent: HTMLElement) {
     this.el.className = 'gy-ui';
     this.el.hidden = true;
@@ -101,6 +103,11 @@ export class Buttons {
       return row;
     }));
     this.el.hidden = false;
+    if (!still) this.rest();
+  }
+  /** Something that lay over them has gone: a double tap on it must not reach them. */
+  rest(): void {
+    this.armed.rest();
   }
 }
 

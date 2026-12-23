@@ -78,6 +78,7 @@ class Gyupon implements Game {
     this.path = new Path(app.viewport.root);
     this.zukan = new Zukan(app.viewport.root);
     this.share = new Share(app.viewport.root, () => { if (this.screen === 'result') this.resultButtons(); });
+    this.share.onClosed = () => this.ui.rest();
     const d = app.save.data;
     app.audio.setMusicMuted(!d.music);
     app.audio.setSfxMuted(!d.effects);
@@ -152,8 +153,7 @@ class Gyupon implements Game {
     this.go('menu');
     this.fit();
     this.near('run');
-    this.app.audio.music.play('title');
-    this.app.audio.music.setIntensity(0);
+    this.titleTrack();
     const open = d.open && d.open.core === CORE_ID ? d.open.s : null;
     const stars = starSum(d);
     const toggle = (key: 'music' | 'effects', label: string) => ({
@@ -163,12 +163,12 @@ class Gyupon implements Game {
         this.app.audio.setMusicMuted(!d.music);
         this.app.audio.setSfxMuted(!d.effects);
         this.app.save.write();
-        this.menuButtons();
+        this.menuButtons(true);
       },
     });
     // whoever is new finds one big button, until the first festival is over
     const fresh = d.runs === 0, wear = d.dex.fresh.length > 0;
-    this.menuButtons = () => {
+    this.menuButtons = (still = false) => {
       const day = today(); // it may be another one when the page comes back
       this.ui.show([
         ...(open ? [[{ label: 'つづきから', cls: 'gy-big', onTap: () => this.tapped(() => this.resumeOpen()) }]] : []),
@@ -181,23 +181,28 @@ class Gyupon implements Game {
           ],
           [{ label: 'れんしゅう', cls: 'gy-plain', onTap: () => this.tapped(() => this.begin('tut')) }, toggle('music', 'おんがく'), toggle('effects', 'おと')],
         ]),
-      ]);
+      ], still);
       this.measure();
     };
     this.menuButtons();
   }
-  private menuButtons: () => void = () => undefined;
+  private menuButtons: (still?: boolean) => void = () => undefined;
   /** The presents; `item`: the one to look at first. */
   private dex(item: string | null, back: () => void): void {
     const d = this.app.save.data;
     settle(d.dex);
     this.go('dex');
     this.fit();
+    this.titleTrack(); // the result may have been left before its music came in
     this.near('dex');
     this.leaveDex = () => { this.sounds.play('tap'); back(); };
     this.zukan.show(d.dex, this.view, item, () => this.leaveDex(), (on) => { this.app.audio.unlock(); this.sounds.play(on ? 'join' : 'tick'); this.app.save.write(); });
     d.dex.fresh = [];
     this.app.save.write();
+  }
+  private titleTrack(): void {
+    this.app.audio.music.play('title');
+    this.app.audio.music.setIntensity(0);
   }
   private leaveDex: () => void = () => undefined;
   /** The way through the stages; `at`: the lantern to look at first. */
@@ -208,8 +213,7 @@ class Gyupon implements Game {
     this.fit();
     this.near('map');
     this.paints.art.pieces.only([]);
-    this.app.audio.music.play('title');
-    this.app.audio.music.setIntensity(0);
+    this.titleTrack();
     this.path.show(d, this.view, at, (m) => this.tapped(() => this.begin(m)));
     const next = this.path.next;
     this.ui.show([[
@@ -237,7 +241,7 @@ class Gyupon implements Game {
   }
   private begin(mode: Mode, seed = (Date.now() ^ (this.seeded++ * 7919)) & 0xffffff, day: Day | null = null): void {
     const v = solveView(this.rect);
-    const s = createGame(seed, mode, { W, H: v.H, ...(day ? { cfg: twistOf(day).cfg } : {}) });
+    const s = createGame(seed, mode, { W, H: v.H, ...(day ? { cfg: twistOf(day).cfg } : {}), fresh: !day && this.app.save.data.runs === 0 });
     this.day = day;
     if (!isStage(mode)) return this.enter(s);
     // who lost here a few times gets more ropes; they do not count for the stars
@@ -246,8 +250,7 @@ class Gyupon implements Game {
     s.loopsLeft += s.bonus;
     this.near(mode);
     this.enter(s);
-    this.play!.welcome(mode, !r.met && !r.stars);
-    r.met = true;
+    this.play!.welcome(mode, !r.met && !r.stars, () => { r.met = true; this.app.save.write(); });
   }
 
   private enter(s: State): void {
@@ -328,7 +331,9 @@ class Gyupon implements Game {
     this.go('result');
     this.fit();
     this.age = 60;
+    this.titleTrack();
     this.resultButtons();
+    this.ui.rest();
   }
   private resultButtons(): void {
     const s = this.play?.s;
@@ -487,6 +492,7 @@ class Gyupon implements Game {
     this.app.soundButton.show(this.screen !== 'play');
     this.app.pauseButton.show(this.screen === 'play');
     if (this.screen === 'menu') this.menuButtons();
+    else this.ui.rest();
   }
   pauseActions(): { label: string; onTap: () => void; sure?: string }[] {
     if (this.screen !== 'play') return [];
@@ -567,6 +573,7 @@ document.title = GAME.title;
 bootGame<SaveData>({
   audio: manifest as unknown as AudioManifest,
   track: 'title',
+  early: ['tap', 'pop', 'launch', 'launchbig'],
   save: saveOptions,
   context: '2d',
   maxAspect: 375 / 540,

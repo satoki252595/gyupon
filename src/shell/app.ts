@@ -86,6 +86,8 @@ export interface BootOptions<S extends object> {
   audio: AudioManifest;
   /** Music that starts with the game. */
   track: string;
+  /** Effects that are loaded before that track. */
+  early?: readonly string[];
   save: SaveOptions<S>;
   /** '2d', or 'none' when the game takes its own WebGL context. Default 'none'. */
   context?: '2d' | 'none';
@@ -120,6 +122,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
     manifest: opts.audio,
     meter: debug,
     first: opts.track,
+    ...(opts.early ? { early: opts.early } : {}),
     onUnlock: () => {
       repaints.look(); // WebKit may drop painted canvases at this very moment
       telemetry.push({ t: 'sound', unlocks: audio.stats.unlocks, replaced: audio.stats.replaced });
