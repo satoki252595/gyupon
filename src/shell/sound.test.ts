@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SOUNDS } from '../game/sound';
 import manifest from '../audio/manifest.json';
 import { chainSemitones, type AudioManifest, type Duck, type SfxInfo } from './audioManifest';
 import { layerGains } from './music';
@@ -89,11 +90,17 @@ describe('music', () => {
       expect(layerGains(1, rho)[1]).toBeCloseTo(1);
     }
   });
+  it('every sound the game asks for exists; the game music has two layers and lasts over a minute', () => {
+    const m = manifest as unknown as AudioManifest;
+    expect(SOUNDS.filter((s) => !m.sfx[s])).toEqual([]);
+    expect(m.tracks.festival!.layers).toHaveLength(2);
+    for (const t of Object.values(m.tracks)) expect(t.loopEnd - t.loopStart).toBeGreaterThan(60);
+  });
   it('the manifest in the repository is complete', () => {
     const m = manifest as unknown as AudioManifest;
     expect(Object.keys(m.tracks).length).toBeGreaterThan(0);
     for (const t of Object.values(m.tracks)) {
-      expect(t.layers).toHaveLength(2);
+      expect(t.layers.length).toBeGreaterThan(0);
       expect(t.loopEnd - t.loopStart).toBeCloseTo((t.bars * t.beatsPerBar * 60) / t.bpm, 4);
     }
   });

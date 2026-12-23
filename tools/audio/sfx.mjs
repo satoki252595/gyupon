@@ -53,16 +53,13 @@ function note(inst, midi, seconds) {
 }
 const decay = (tau, attack = 0.002) => (t) => Math.min(1, t / attack) * Math.exp(-t / tau);
 
+import { more } from './sfx-game.mjs';
 export const effects = {
+  ...more({ put, buf, fadeOut, tone, air, steady, hit, note, decay }),
   /** Small wooden tick for buttons. */
   tap: {
     level: -7, voices: 3, priority: 2, minGapMs: 40,
     render: () => fadeOut(put(put(buf(0.14), hit('fuchi', 0, 5, 0.14)), tone(0.08, () => midiToHz(86), decay(0.018)), 0, 0.35)),
-  },
-  /** A sprite gives a soft "pyo". */
-  bounce: {
-    level: -9, voices: 4, priority: 1, minGapMs: 45,
-    render: () => fadeOut(tone(0.16, (t) => midiToHz(62) * (1 + 0.55 * Math.min(1, t / 0.07)), decay(0.05, 0.004), (p) => Math.sin(p) + 0.25 * Math.sin(2 * p))),
   },
   /** The link of a chain: a cork pop with a plucked D. Play it with `step`. */
   pop: {
@@ -94,16 +91,6 @@ export const effects = {
       put(y, tone(0.1, (t) => 500 + 1300 * Math.min(1, t / 0.035), decay(0.024, 0.001)), 0, 0.8);
       put(y, air(0.7, 'bandpass', (t) => 3200 * Math.exp(-t / 0.3) + 500, 0.8, (t) => Math.min(1, t / 0.03) * Math.exp(-t / 0.17), 3), 0.02, 0.7);
       return fadeOut(y, 0.2);
-    },
-  },
-  /** Something solid is hit. */
-  hit: {
-    level: 0, voices: 4, priority: 6, minGapMs: 50, duck: { db: -3, holdS: 0.04, releaseS: 0.15 },
-    render: () => {
-      const y = buf(0.6);
-      put(y, hit('chudaiko', 2, 3, 0.6), 0, 1);
-      put(y, hit('clap', 0, 0, 0.4), 0, 0.5);
-      return fadeOut(y, 0.15);
     },
   },
   /** Fever starts: a rising sweep, a crash and the drum. */

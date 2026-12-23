@@ -14,6 +14,6 @@ export class Sounds {
     this.audio = audio;
   }
   play(name: Sound, o?: PlayOptions): void {
-    try { this.audio.sfx.play(name, o); } catch { /* TODO until the files exist */ }
+    this.audio.sfx.play(name, o);
   }
 }

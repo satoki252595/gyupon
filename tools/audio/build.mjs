@@ -68,9 +68,9 @@ if (what !== 'sfx') {
       }
     });
     let ab = 0;
-    let aa = 0;
-    let bb = 0;
-    for (let i = 0; i < n; i++) {
+    let aa = 1e-9;
+    let bb = 1e-9;
+    for (let i = 0; done[1] && i < n; i++) {
       const a = done[0].pcm[0][i] + done[0].pcm[1][i];
       const b = done[1].pcm[0][i] + done[1].pcm[1][i];
       ab += a * b;
