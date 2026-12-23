@@ -15,6 +15,10 @@ const CSS = `
  animation:gs-pulse 1.6s ease-in-out infinite}
 .gs-overlay .gs-link{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--gs-safe-bottom,0px) + 12px);
  min-width:120px;min-height:44px;line-height:44px;padding:0 18px;color:#fff;font-size:16px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+/* a wide row under the big label */
+.gs-actions{display:flex;gap:14px;margin-top:26px}
+.gs-action{min-height:52px;padding:0 22px;border:0;border-radius:26px;font:800 18px/1 inherit;font-family:inherit;color:#fff;
+ background:rgba(255,255,255,.16);box-shadow:0 0 0 2px rgba(255,255,255,.3) inset;cursor:pointer;touch-action:manipulation}
 .gs-start-gate{background:linear-gradient(rgba(14,12,26,.05),rgba(14,12,26,.35))}
 .gs-start-gate .gs-title{font-size:44px;opacity:1;text-shadow:0 3px 0 rgba(0,0,0,.35),0 0 18px rgba(0,0,0,.35)}
 @keyframes gs-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
@@ -47,7 +51,7 @@ export interface TapOverlay {
  */
 export function tapOverlay(
   parent: HTMLElement,
-  opts: { label: string; title?: string; className?: string; link?: { text: string; href: string }; onTap: () => void; onTouchEnd?: () => void },
+  opts: { label: string; title?: string; className?: string; link?: { text: string; href: string }; actions?: { label: string; onTap: () => void }[]; onTap: () => void; onTouchEnd?: () => void },
 ): TapOverlay {
   ensureStyle();
   const el = document.createElement('div');
@@ -73,6 +77,25 @@ export function tapOverlay(
     // the link is not a start tap
     for (const t of ['click', 'touchend']) a.addEventListener(t, (e) => e.stopPropagation());
     el.appendChild(a);
+  }
+
+  if (opts.actions?.length) {
+    const row = document.createElement('div');
+    row.className = 'gs-actions';
+    for (const x of opts.actions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gs-action';
+      b.textContent = x.label;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (done) return;
+        done = true;
+        x.onTap();
+      });
+      row.appendChild(b);
+    }
+    el.appendChild(row);
   }
 
   let done = false;

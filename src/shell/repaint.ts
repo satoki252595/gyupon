@@ -14,6 +14,15 @@
 
 export type PaintFn = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void;
 
+/** A texture that looks after itself: it says whether it is lost and how to come back. */
+export interface SelfHealing {
+  name: string;
+  lost(): boolean;
+  heal(): void;
+  /** Debug: empty it. */
+  blank(): void;
+}
+
 interface Entry {
   name: string;
   canvas: HTMLCanvasElement;
@@ -35,6 +44,7 @@ export class Repaints {
   /** How many canvases were repaired since the page loaded (telemetry, debug). */
   heals = 0;
   private readonly live = new Map<string, Entry>();
+  private readonly own = new Map<string, SelfHealing>();
   private readonly timers = new Set<number>();
   private slow = 0;
 
@@ -63,8 +73,17 @@ export class Repaints {
     return canvas;
   }
 
+  /**
+   * Watch a texture that lives on the GPU and is drawn to a 2D canvas every frame (a canvas with
+   * `willReadFrequently`, as above, would be uploaded again for every frame).
+   */
+  adopt(t: SelfHealing): void {
+    this.own.set(t.name, t);
+  }
+
   release(name: string): void {
     this.live.delete(name);
+    this.own.delete(name);
   }
 
   /** Look at every canvas at 0.5, 1.5, 3 and 6 s from now. Cheap to call often. */
@@ -85,13 +104,23 @@ export class Repaints {
   }
 
   lost(): string[] {
-    return [...this.live.values()].filter((e) => isLost(e)).map((e) => e.name);
+    return [...[...this.live.values()].filter((e) => isLost(e)).map((e) => e.name), ...[...this.own.values()].filter((t) => t.lost()).map((t) => t.name)];
   }
 
   /** Repair what is lost now. Returns the repaired names. */
   check(): string[] {
     const now = performance.now();
     const done: string[] = [];
+    for (const t of this.own.values()) {
+      if (!t.lost()) continue;
+      try {
+        t.heal();
+        this.heals++;
+        done.push(t.name);
+      } catch {
+        /* tried again at a later look */
+      }
+    }
     for (const e of this.live.values()) {
       if (!isLost(e)) {
         e.repaints = 0;
@@ -125,7 +154,8 @@ export class Repaints {
       clear(e);
       e.onRepaint();
     }
-    return this.live.size;
+    for (const t of this.own.values()) t.blank();
+    return this.live.size + this.own.size;
   }
 }
 

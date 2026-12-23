@@ -52,6 +52,8 @@ export interface GameRect {
 
 export interface SolveOptions {
   maxWidth?: number;
+  /** Widest allowed width / height of the column (a low, wide window). Default: no limit. */
+  maxAspect?: number;
   maxDpr?: number;
 }
 
@@ -66,8 +68,8 @@ export function solveGameRect(v: ViewportInput, opts: SolveOptions = {}): GameRe
   const safe = sanitizeInsets(v.safe);
   const vw = finiteOr(v.width, 0);
   const vh = finiteOr(v.height, 0);
-  const width = Math.min(Math.max(0, vw), maxWidth);
   const height = Math.max(0, vh);
+  const width = Math.min(Math.max(0, vw), maxWidth, Math.round(height * (opts.maxAspect ?? Infinity)) || Infinity);
   const side = (Math.max(0, vw) - width) / 2;
   const x = finiteOr(v.offsetLeft, 0) + side;
   const y = finiteOr(v.offsetTop, 0);

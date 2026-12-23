@@ -1,5 +1,5 @@
 /**
- * startGate: the title. Always 「タップで スタート」, because on iOS only a tap (not a drag) can
+ * startGate: the title. Always 「タップで はじめる」, because on iOS only a tap (not a drag) can
  * unlock audio. On the tap it asks for audio and starts the game AT ONCE: the game never waits
  * for the sound. If the sound could not start, every later tap tries again (ShellAudio does it).
  *
@@ -10,7 +10,7 @@
 import type { ShellAudio } from './audio';
 import { tapOverlay, toast } from './overlay';
 
-export const START_LABEL = 'タップで スタート';
+export const START_LABEL = 'タップで はじめる';
 export const SILENT_HINT = 'おとが でないときは マナーモードを かくにん';
 
 export interface StartGateOptions {

@@ -14,10 +14,10 @@ import { GAME, isDebug } from './config';
 import { registerDebug } from './debug';
 import { FpsMeter } from './fps';
 import { installGlGuard, type GlGuard } from './glguard';
-import { createHud, ICONS, type Hud } from './hud';
+import { createHud, ICONS, type Hud, type HudButton } from './hud';
 import { installLifecycle, type Lifecycle } from './lifecycle';
 import { BulletTime, Loop, type FrameInfo } from './loop';
-import { attachPointer, type PointerHandlers, type PointerStats } from './pointer';
+import { attachPointer, type PointerBinding, type PointerHandlers, type PointerStats } from './pointer';
 import { ownBuild, registerPwa, type PwaHandle } from './pwa';
 import { QualityGovernor } from './quality';
 import { Repaints } from './repaint';
@@ -37,6 +37,9 @@ export interface App<S extends object> {
   readonly telemetry: Telemetry;
   readonly hud: Hud;
   readonly updates: PwaHandle;
+  readonly pauseButton: HudButton;
+  readonly soundButton: HudButton;
+  readonly pointer: PointerBinding;
   /** False while the title is showing. */
   readonly started: boolean;
   /** Pause with the resume overlay (the pause button does this). */
@@ -62,10 +65,16 @@ export interface Game {
   onStart?(): void;
   /** The game was paused: let go of whatever the finger holds. */
   onPause?(): void;
+  /** Playing goes on after a pause. */
+  onResume?(): void;
   /** WebGL came back empty: build programs, buffers and textures again. */
   restoreGl?(): void;
   /** May a waiting update reload the page now? The title always may; add e.g. the result screen. */
   isSafe?(): boolean;
+  /** Slow motion wished by the game, multiplied with bullet time. Real clock in ms. */
+  timeScale?(nowMs: number): number;
+  /** Buttons on the pause overlay. */
+  pauseActions?(): { label: string; onTap: () => void }[];
   /** More entries for `__dbg`. */
   debug?: Record<string, unknown>;
 }
@@ -77,6 +86,12 @@ export interface BootOptions<S extends object> {
   save: SaveOptions<S>;
   /** '2d', or 'none' when the game takes its own WebGL context. Default 'none'. */
   context?: '2d' | 'none';
+  /** Widest shape of the game column, width / height. */
+  maxAspect?: number;
+  /** False when the game draws its own logo. */
+  titleText?: boolean;
+  /** Drags may start at the very edge of the page; Safari's back swipe is held off. */
+  ownEdges?: boolean;
   create: (app: App<S>) => Game;
 }
 
@@ -111,6 +126,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
 
   const viewport = mountViewport({
     context: opts.context ?? 'none',
+    ...(opts.maxAspect ? { maxAspect: opts.maxAspect } : {}),
     backdrop: GAME.backdrop,
     onResize: (rect) => {
       if (!game) return;
@@ -129,7 +145,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
 
   const loop: Loop = new Loop({
     fps,
-    beforeFrame: (now) => loop.setTimeScale(bullet.value(now)),
+    beforeFrame: (now) => loop.setTimeScale(bullet.value(now) * (game?.timeScale?.(now) ?? 1)),
     update: (dt, tick) => game?.update(dt, tick),
     render: (alpha, info) => {
       if (adapt && !info.paused) quality.frame(info.frameMs);
@@ -143,11 +159,29 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
 
   const app: App<S> = {
     viewport, loop, fps, audio, repaints, quality, bullet, save, telemetry, hud, updates,
+    get pauseButton() {
+      return pauseBtn;
+    },
+    get soundButton() {
+      return soundBtn;
+    },
+    get pointer() {
+      return pointer;
+    },
     get started() {
       return started;
     },
     pause: () => lifecycle?.pause('user'),
   };
+  let pointer!: PointerBinding;
+  const soundIcon = (): [string, string] => (audio.muted ? [ICONS.soundOff, 'おとを だす'] : [ICONS.soundOn, 'おとを けす']);
+  const soundBtn = hud.button(...soundIcon(), () => {
+    audio.setMuted(!audio.muted);
+    saveJSON('settings', { ...settings, muted: audio.muted });
+    soundBtn.set(...soundIcon());
+  });
+  const pauseBtn = hud.button(ICONS.pause, 'とめる', () => app.pause());
+  pauseBtn.show(false);
   const g = (game = opts.create(app));
   g.resize(viewport.rect());
 
@@ -174,20 +208,11 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
     });
   }
 
-  const pointer = attachPointer(viewport.canvas, g.pointer, { toLocal: viewport.toLocal });
-  const soundIcon = (): [string, string] => (audio.muted ? [ICONS.soundOff, 'おとを だす'] : [ICONS.soundOn, 'おとを けす']);
-  const soundBtn = hud.button(...soundIcon(), () => {
-    audio.setMuted(!audio.muted);
-    saveJSON('settings', { ...settings, muted: audio.muted });
-    soundBtn.set(...soundIcon());
-  });
-  const pauseBtn = hud.button(ICONS.pause, 'とめる', () => app.pause());
-  pauseBtn.show(false);
-
+  pointer = attachPointer(viewport.canvas, g.pointer, { toLocal: viewport.toLocal, ...(opts.ownEdges ? { ownEdges: true, edgeBand: 0, coalesced: true } : {}) });
   showStartGate({
     parent: viewport.root,
     audio,
-    title: GAME.title,
+    ...(opts.titleText === false ? {} : { title: GAME.title }),
     link: { text: 'クレジット', href: './credits.html' },
     onStart: () => {
       started = true;
@@ -196,6 +221,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
       lifecycle = installLifecycle({
         parent: viewport.root,
         audio,
+        ...(g.pauseActions ? { actions: () => g.pauseActions!() } : {}),
         onPause: (reason) => {
           loop.pause('lifecycle');
           pauseBtn.show(false);
@@ -210,6 +236,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
           quality.gap();
           loop.resume('lifecycle');
           pauseBtn.show(true);
+          g.onResume?.();
         },
       });
       audio.music.play(opts.track);

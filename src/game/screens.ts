@@ -1,0 +1,248 @@
+/**
+ * screens: title, menu and result. The pictures are drawn on the canvas, the buttons are real
+ * buttons over it (large, focusable, never cut off by the home bar).
+ */
+import { CAST } from '../art/cast';
+import { drawRope, sunburst } from '../art/effects';
+import { GAME } from '../shell';
+import { goalLeft, RANKS, type Mode, type State } from '../sim/rules';
+import { fmt } from './hud';
+import { starsOf, type SaveData } from './save';
+import type { Art, View } from './view';
+
+type Ctx = CanvasRenderingContext2D;
+type P2 = readonly [number, number];
+const TAU = Math.PI * 2;
+
+const CSS = `
+.gs-overlay.gs-start-gate{justify-content:flex-end;background:none}
+.gs-overlay.gs-start-gate .gs-label,.gy-btn{border:0;font:800 24px/1.1 "Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;color:#fff;letter-spacing:.02em;
+ text-shadow:0 2px 0 #8c1640,0 0 3px #8c1640,1px 1px 0 #8c1640,-1px 1px 0 #8c1640;background:linear-gradient(rgba(255,255,255,.34),rgba(255,255,255,.34)) center 5px/calc(100% - 34px) 11px no-repeat,linear-gradient(#ff8a6a,#ee2f62);
+ border-radius:999px;box-shadow:0 0 0 3.500px #fff,0 8px 0 2px #7a1238,0 14px 22px rgba(10,2,30,.45)}
+.gs-overlay.gs-start-gate .gs-label{padding:18px 34px 17px;margin-bottom:calc(var(--gs-safe-bottom,0px)*.7 + 58px)}
+.gs-overlay.gs-start-gate .gs-link{opacity:.92}
+.gs-overlay.gs-resume{background:rgba(20,8,50,.78)}
+.gs-overlay.gs-resume .gs-label{background:linear-gradient(#ff8a6a,#ee2f62);box-shadow:0 0 0 3.500px #fff,0 8px 0 2px #7a1238}
+.gy-ui{position:absolute;inset:0;z-index:10;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;
+ padding:0 14px calc(var(--gs-safe-bottom,0px)*.7 + 16px)}
+.gy-ui[hidden]{display:none}
+.gy-row{display:flex;gap:12px;justify-content:center;width:100%;max-width:400px}
+.gy-btn{pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
+ min-height:52px;padding:13px 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;animation:gy-in .28s cubic-bezier(.2,1.500,.5,1) backwards}
+.gy-btn:active{transform:translateY(5px);box-shadow:0 0 0 3.500px #fff,0 3px 0 2px #7a1238}
+.gy-big{font-size:28px;min-height:68px;width:100%;max-width:330px}
+.gy-blue{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.3)) center 5px/calc(100% - 30px) 9px no-repeat,linear-gradient(#7fd4ff,#3a7bf0);text-shadow:0 2px 0 #1c3b8c,1px 1px 0 #1c3b8c,-1px 1px 0 #1c3b8c;box-shadow:0 0 0 3px #fff,0 6px 0 2px #1d2f78;font-size:19px;flex:1}
+.gy-blue:active{box-shadow:0 0 0 3px #fff,0 2px 0 2px #1d2f78}
+.gy-stage{flex:1;flex-direction:column;gap:3px;border-radius:22px;min-height:84px;padding:12px 4px 9px;font-size:20px}
+.gy-stage small{font-size:13px;letter-spacing:0;text-shadow:none;color:#fff}
+.gy-stage b{font-size:17px;letter-spacing:.04em;color:#ffe23f;text-shadow:0 1px 0 #1c3b8c}
+.gy-new{outline:4px solid #ffe23f;outline-offset:4px;animation:gy-in .28s backwards,gy-glow 1.1s ease-in-out .3s infinite}
+.gy-plain{background:rgba(24,12,60,.72);text-shadow:none;box-shadow:0 0 0 2px rgba(255,255,255,.5) inset;font-size:14px;white-space:nowrap;min-height:46px;padding:8px 6px;flex:1}
+.gy-plain:active{box-shadow:0 0 0 2px #fff inset}
+.gy-plain[aria-pressed=false]{opacity:.55}
+.gy-skip{position:absolute;right:14px;bottom:calc(var(--gs-safe-bottom,0px)*.7 + 12px);flex:none;padding:8px 20px}
+@keyframes gy-in{from{transform:scale(.6);opacity:0}}
+@keyframes gy-glow{50%{outline-color:#fff;outline-offset:7px}}
+html.gs-frozen .gy-btn{animation:none!important}
+@media (max-height:600px){.gy-big{min-height:60px;font-size:26px}.gy-stage{min-height:74px;padding-top:9px}.gy-ui{gap:11px}.gs-overlay.gs-start-gate .gs-label{margin-bottom:54px}}
+@media (max-width:340px){.gy-row{gap:9px}.gy-blue{font-size:17px}.gy-plain{font-size:13px;padding:8px 6px}}
+@media (prefers-reduced-motion:reduce){.gy-btn,.gy-new{animation:none}}
+`;
+
+export function installStyle(): void {
+  const s = document.createElement('style');
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+interface ButtonSpec { label: string; cls: string; onTap: () => void; html?: string; pressed?: boolean; aria?: string }
+/** One panel of buttons; showing it again replaces what was there. */
+export class Buttons {
+  readonly el = document.createElement('div');
+  constructor(parent: HTMLElement) {
+    this.el.className = 'gy-ui';
+    this.el.hidden = true;
+    parent.appendChild(this.el);
+  }
+  hide(): void {
+    this.el.hidden = true;
+    this.el.replaceChildren();
+  }
+  show(rows: ButtonSpec[][]): void {
+    let i = 0;
+    this.el.replaceChildren(...rows.filter((r) => r.length).map((r) => {
+      const row = document.createElement('div');
+      row.className = 'gy-row';
+      for (const b of r) {
+        const e = document.createElement('button');
+        e.type = 'button';
+        e.className = `gy-btn ${b.cls}`;
+        if (b.html) e.innerHTML = b.html; else e.textContent = b.label;
+        e.setAttribute('aria-label', b.aria ?? b.label);
+        if (b.pressed !== undefined) e.setAttribute('aria-pressed', String(b.pressed));
+        e.style.animationDelay = `${i++ * 0.035}s`;
+        e.addEventListener('click', b.onTap);
+        row.appendChild(e);
+      }
+      return row;
+    }));
+    this.el.hidden = false;
+  }
+}
+
+/** 「ぎゅーぽん！」 in two lines, whatever the title will be. */
+export function titleLines(title = GAME.title): [string, string] {
+  const c = [...title], m = Math.ceil(c.length / 2);
+  return [c.slice(0, m).join(''), c.slice(m).join('')];
+}
+
+function wash(ctx: Ctx, a: Art, t: number): void {
+  a.far.drawStatic(ctx);
+  a.far.drawSky(ctx, t);
+  a.far.drawStrings(ctx, t, false);
+}
+function logo(ctx: Ctx, a: Art, W: number, y: number, s: number, t: number): void {
+  const [l1, l2] = titleLines();
+  a.text.draw(ctx, l1, W * 0.43, y, s, { style: 'gold', t, wave: 4, maxW: W - 56 });
+  a.text.draw(ctx, l2, W * 0.54, y + s * 1.1, s * 1.14, { style: 'pink', t: t + 1, wave: 4, maxW: W - 48 });
+}
+
+/** One picture tells the game: friends squeezed in the cord, and one of them shooting out of it. */
+export function drawTitle(ctx: Ctx, a: Art, v: View, t: number, best: number): void {
+  const W = v.fullW, H = v.fullH, top = v.oy / v.k;
+  const { cast, fx } = a;
+  wash(ctx, a, t);
+  const room = H - top;
+  const u = Math.min(W / 375, room / 600, 1.25);
+  const s = Math.min(100, W * 0.25, room * 0.14);
+  logo(ctx, a, W, top + Math.max(s * 0.78, room * 0.115), s, t);
+  const by = H - 122, cx = W * 0.42, cy = by - 100 * u, rx = 138 * u, ry = 66 * u;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(fx.glows[1]!, cx - rx * 1.5, cy - ry * 2.6, rx * 3, ry * 4.8); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  const loop: P2[] = [];
+  for (let i = 0; i <= 44; i++) { const q = -0.55 + (i / 44) * TAU * 0.97; loop.push([cx + Math.cos(q) * rx + Math.sin(q * 3 + t * 2) * 3, cy + 18 * u + Math.sin(q) * ry + Math.cos(q * 2 + t * 2.4) * 2.5]); }
+  drawRope(ctx, loop.slice(22), t, { width: 8 * u, mood: 'go' });
+  const bob = Math.sin(t * 2.6) * 8 * u, fr = 56 * u, fxp = Math.min(W - fr * 1.75, W * 0.68), fyp = cy - 126 * u + bob;
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.strokeStyle = '#ff7a5a';
+  for (let i = 0; i < 9; i++) {
+    const q = (k: number): P2 => [fxp + (cx - fxp) * k, fyp + (cy - 6 * u - fyp) * k + Math.sin(k * Math.PI) * 24 * u];
+    ctx.globalAlpha = 0.5 * (1 - i / 9); ctx.lineWidth = fr * 1.15 * (1 - i / 9);
+    ctx.beginPath(); ctx.moveTo(...q(i / 9)); ctx.lineTo(...q((i + 1) / 9)); ctx.stroke();
+  }
+  ctx.globalAlpha = 0.7; ctx.drawImage(fx.glows[0]!, fxp - fr * 2.2, fyp - fr * 2.2, fr * 4.4, fr * 4.4); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  const sq = (Math.sin(t * 3.4) + 1) / 2;
+  const hero = (sp: number, mood: 'lean' | 'wow', x: number, y: number, r: number, i: number, rot = 0): void => {
+    ctx.fillStyle = 'rgba(20,4,40,.35)'; ctx.beginPath(); ctx.ellipse(x, y + r * 1.05, r * 1.05, r * 0.26, 0, 0, TAU); ctx.fill();
+    const q = Math.sin(t * 6.4 + i * 2.6) * 0.035;
+    cast.draw(ctx, sp, mood, x, y, r, t, { sx: 1 + q, sy: 1 - q, phase: i * 1.7, rot });
+  };
+  hero(3, 'lean', cx - (84 - sq * 9) * u, cy + 6 * u, 37 * u, 3, 0.16);
+  hero(2, 'lean', cx + (84 - sq * 9) * u, cy + 6 * u, 37 * u, 2, -0.16);
+  hero(1, 'wow', cx, cy + 22 * u, 39 * u, 1);
+  drawRope(ctx, loop.slice(0, 23), t, { width: 8 * u, mood: 'go' });
+  cast.draw(ctx, 0, 'fly', fxp, fyp, fr, t, { rot: 0.2 + Math.sin(t * 5) * 0.05, sx: 1.03, sy: 0.97 });
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5;
+  for (const q of [2.0, 2.45, 2.9]) { ctx.beginPath(); ctx.moveTo(fxp + Math.cos(q) * fr * 1.3, fyp + Math.sin(q) * fr * 1.3); ctx.lineTo(fxp + Math.cos(q) * fr * 1.72, fyp + Math.sin(q) * fr * 1.72); ctx.stroke(); }
+  if (best) a.text.draw(ctx, 'さいこう ' + fmt(best), W * 0.3, fyp - 18 * u, 19, { style: 'white', maxW: W * 0.46 });
+}
+
+export function drawMenu(ctx: Ctx, a: Art, v: View, t: number, best: number, free: number): void {
+  const W = v.fullW, H = v.fullH, top = v.oy / v.k;
+  wash(ctx, a, t);
+  const room = H - top - free; // `free`: what the buttons need
+  const s = Math.min(76, room * 0.24, W * 0.2);
+  logo(ctx, a, W, top + s * 0.95, s, t);
+  const y = H - free - Math.min(46, room * 0.14), r = Math.min(34, room * 0.115);
+  for (let i = 0; i < 4; i++) {
+    const h = Math.abs(Math.sin(t * 3.4 + i * 0.8)), x = W / 2 + (i - 1.5) * r * 2.35;
+    ctx.fillStyle = 'rgba(20,4,40,.35)'; ctx.beginPath(); ctx.ellipse(x, y + r * 1.05, r * (1 - h * 0.25), r * 0.25, 0, 0, TAU); ctx.fill();
+    a.cast.draw(ctx, i, h > 0.8 ? 'fly' : 'idle', x, y - h * r * 0.5, r, t, { phase: i * 1.3, sy: 1 + (h - 0.5) * 0.08, sx: 1 - (h - 0.5) * 0.06 });
+  }
+  if (best) a.text.draw(ctx, 'さいこう ' + fmt(best), W / 2, y - r * 2.35, 22, { style: 'white', maxW: W - 60 });
+}
+
+// ------------------------------------------------------------ the result
+export interface ResultInfo { best: number; newBest: boolean }
+const NAMES: Record<string, string> = { s1: 'その1', s2: 'その2', s3: 'その3' };
+
+export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo, age: number, free: number): void {
+  const W = v.fullW, H = v.fullH, top = v.oy / v.k;
+  const { text, cast, fx } = a;
+  const run = s.mode === 'run';
+  wash(ctx, a, age);
+  ctx.fillStyle = 'rgba(16,6,44,.5)'; ctx.fillRect(0, 0, W, H);
+  fx.drawSky(ctx, 0);
+  const room = H - top - free, at = (u: number): number => top + room * u;
+  const f = Math.min(1.15, room / 400);
+  const goal = s.cfg.goal, left = goalLeft(s);
+  const near = !s.win && goal && (goal.type === 'pop' ? left <= goal.n * 0.12 : left === 1);
+  const happy = s.win;
+  text.draw(ctx, run ? 'おしまい！' : s.win ? 'クリア！' : near ? 'おしい！' : 'ざんねん…', W / 2, at(0.1), 50 * f, { style: happy ? 'gold' : 'sky', age, t: age, wave: happy ? 3 : 0, maxW: W - 130 });
+
+  const k = Math.min(1, age / 0.9), e = 1 - (1 - k) ** 3;
+  const r = 30 * f, cy = at(run ? 0.86 : 0.84);
+  if (run) {
+    ctx.save(); ctx.translate(W / 2, at(0.31)); ctx.globalAlpha = 0.45; sunburst(ctx, 300 * f, age * 0.4, false); ctx.restore(); ctx.globalAlpha = 1;
+    text.draw(ctx, fmt(s.score * e), W / 2, at(0.31), 62 * f * (1 + Math.sin(k * Math.PI) * 0.12), { style: 'white', maxW: W - 40 });
+    let q = 0;
+    while (q + 1 < RANKS.length && s.score >= RANKS[q + 1]![0]) q++;
+    if (age > 0.35) {
+      text.draw(ctx, RANKS[q]![1], W / 2, at(0.475), 34 * f, { style: 'pink', age: age - 0.35, maxW: W - 60 });
+      const next = RANKS[q + 1];
+      const lines: [string, 'gold' | 'white' | 'dim'][] = [
+        info.newBest ? ['しんきろく！', 'gold'] : [`さいこうまで あと ${fmt(info.best - s.score + 1)}`, 'white'],
+        next ? [`「${next[1]}」まで あと ${fmt(next[0] - s.score)}`, 'dim'] : ['いちばん うえの くらい！', 'gold'],
+      ];
+      lines.forEach(([l, st], i) => text.draw(ctx, l, W / 2, at(0.585 + i * 0.075), (st === 'gold' ? 27 : 18) * Math.max(0.9, f), { style: st, maxW: W - 36 }));
+    }
+  } else {
+    const n = goal!.n, done = n - left;
+    const what = goal!.type === 'pop' ? 'ひき' : goal!.type === 'bell' ? 'すず' : 'おおもの';
+    text.draw(ctx, NAMES[s.mode]!, W / 2, at(0.235), 22, { style: 'dim' });
+    if (s.win) {
+      const st = starsOf(s);
+      for (let i = 0; i < 3; i++) star(ctx, W / 2 + (i - 1) * 78 * f, at(0.375) + (i === 1 ? -9 : 6), (i === 1 ? 37 : 31) * f * pop(age - 0.25 - i * 0.16), i < st, age);
+      text.draw(ctx, fmt(s.score * e), W / 2, at(0.555), 40 * f, { style: 'white', maxW: W - 60 });
+      if (st < 3) text.draw(ctx, `なわを ${st === 1 ? 2 : 4}ほん のこすと ★${st + 1}`, W / 2, at(0.655), 18, { style: 'white', maxW: W - 40 });
+    } else {
+      text.draw(ctx, goal!.type === 'pop' ? `あと ${left}ひき` : `${what} あと ${left}`, W / 2, at(0.36), 50 * f, { style: 'gold', age, maxW: W - 50 });
+      const bw = W - 90;
+      ctx.fillStyle = 'rgba(16,8,44,.8)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(45, at(0.5) - 12, bw, 24, 12); ctx.fill(); ctx.stroke();
+      const w = Math.max(20, (bw - 8) * (done / n) * e);
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(49, at(0.5) - 8, w, 16, 8); ctx.fill();
+      text.draw(ctx, `${done} / ${n}`, W / 2, at(0.6), 24, { style: 'white' });
+      text.draw(ctx, s.loopsLeft <= 0 ? 'なわを つかいきった' : 'じかん ぎれ', W / 2, at(0.675), 17, { style: 'dim' });
+    }
+  }
+  const n = 4;
+  for (let i = 0; i < n; i++) {
+    const h = happy ? Math.abs(Math.sin(age * 5 + i * 0.7)) : 0, x = W / 2 + (i - (n - 1) / 2) * r * 2.4;
+    ctx.fillStyle = 'rgba(20,4,40,.4)'; ctx.beginPath(); ctx.ellipse(x, cy + r * 1.05, r * (1 - h * 0.3), r * 0.25, 0, 0, TAU); ctx.fill();
+    cast.draw(ctx, i, happy ? (h > 0.4 ? 'fly' : 'idle') : i === Math.floor(age / 1.3) % 4 ? 'wow' : 'dizzy', x, cy - h * r * 0.6, r, age, { phase: i, sx: 1 - (h - 0.4) * 0.08, sy: 1 + (h - 0.4) * 0.1 });
+  }
+  fx.drawGround(ctx, 0);
+  void CAST;
+}
+const pop = (t: number): number => { const u = Math.max(0, Math.min(1, t / 0.22)); return u * (2 - u) + Math.sin(u * Math.PI) * 0.3; };
+
+function star(ctx: Ctx, x: number, y: number, r: number, on: boolean, t: number): void {
+  if (r < 1) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(on ? Math.sin(t * 2 + x) * 0.08 : 0);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const q = (i / 10) * TAU - Math.PI / 2, d = i % 2 ? r * 0.52 : r; ctx.lineTo(Math.cos(q) * d, Math.sin(q) * d); }
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = on ? '#8a3a00' : '#4a3a78'; ctx.lineWidth = 9; ctx.stroke();
+  ctx.strokeStyle = on ? '#fff' : '#8d7fc0'; ctx.lineWidth = 4; ctx.stroke();
+  const g = ctx.createLinearGradient(0, -r, 0, r);
+  g.addColorStop(0, on ? '#fff6a8' : '#3a2a68'); g.addColorStop(1, on ? '#ffac1f' : '#2c1e54');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+}
+
+export const STAGE_TEXT: Record<Exclude<Mode, 'tut' | 'run'>, string> = { s1: '110ひき', s2: 'すず 3かい', s3: 'おおもの 4' };
+/** The stage a player should try next, or null when all are cleared. */
+export function nextStage(d: SaveData): Mode | null {
+  return (['s1', 's2', 's3'] as const).find((m) => !d.stages[m]?.stars) ?? null;
+}

@@ -1,0 +1,839 @@
+/**
+ * play: one running game. It steps the rules, turns what happened into pictures, sounds, words and
+ * camera moves, and draws the plaza. Nothing in here changes the rules.
+ */
+import { CAST, type Mood } from '../art/cast';
+import { drawMult, drawRope, multTier } from '../art/effects';
+import type { FrameInfo } from '../shell';
+import { forecast, type Forecast } from '../sim/forecast';
+import { act, DT, hasRope, inPoly, LESSONS, preview, R, ropeOf, step, T, type Command, type Ev, type Flyer, type Point, type Preview, type State, type Walker } from '../sim/rules';
+import * as guide from './guide';
+import { drawHud, HudState } from './hud';
+import { Shouts, type Shout } from './shouts';
+import type { Sound } from './sound';
+import { W, type Art, type View } from './view';
+
+type Ctx = CanvasRenderingContext2D;
+const TAU = Math.PI * 2;
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+const RGB = ['255,106,77', '255,201,61', '111,214,255', '134,240,106'];
+
+export interface Host {
+  art(): Art;
+  sound(name: Sound, o?: { step?: number; gain?: number; pan?: number; rate?: number }): void;
+  /** 0 calm .. 1 fever. */
+  heat(x: number): void;
+  /** Reduced motion wanted. */
+  calm: boolean;
+  /** Good loops this player ever made. */
+  good(): number;
+  onGood(): void;
+  onTaught(): void;
+  onOver(s: State): void;
+  /** Audio time in beats, or null without sound: the dance keeps step with the music. */
+  beat(): number | null;
+}
+
+interface Toss { c: number; x: number; y: number; vx: number; vy: number; rot: number; spin: number; t: number; r: number }
+interface Pull { c: number; x: number; y: number; tx: number; ty: number; t: number }
+interface Ghost { P: Point[]; good: boolean; t: number; cx: number; cy: number }
+interface Trail { c: number; big: boolean; pts: Point[]; t: number; live: boolean }
+interface Tag { n: number; x: number; y: number; bump: number; hold: number; from: number }
+
+export class Play {
+  readonly s: State;
+  readonly shouts = new Shouts();
+  readonly hud = new HudState();
+  time = 0;
+  /** Set by the debug bots: commands before every step. */
+  bot: ((s: State) => Command[]) | null = null;
+  private readonly host: Host;
+  private pv: Preview | null = null;
+  private fc: Forecast | null = null;
+  private inCount = 0;
+  private lastMult = 1;
+  private tosses: Toss[] = [];
+  private pulls: Pull[] = [];
+  private ghosts: Ghost[] = [];
+  private readonly trails = new Map<number, Trail>();
+  private readonly tags = new Map<number, Tag>();
+  private readonly fright = new Map<number, number>();
+  private herd: Walker[] = [];
+  private popsNow = 0;
+  private finalePops = 0;
+  // the camera: [zoom, x, y], now and one tick ago
+  private cam = { z: 1, x: W / 2, y: 300 };
+  private camWas = { z: 1, x: W / 2, y: 300 };
+  private shake = 0;
+  /** Seconds since the last loop has done its work. */
+  private finish = -1;
+  private flash = 0;
+  private dark = 0;
+  /** 0 none, 1 a plain shot near its giant, 2 the big one. */
+  private cine = 0;
+  private cineAt: Point = [0, 0];
+  private stopUntil = 0;
+  private slowUntil = 0;
+  private slowK = 1;
+  private idle = 0;
+  private hint: Point[] | null = null;
+  private hintT = 0;
+  private hintFc: Forecast | null = null;
+
+  constructor(s: State, host: Host) {
+    this.s = s;
+    this.host = host;
+    this.shouts.H = s.H;
+    this.cam.y = this.camWas.y = s.H / 2;
+    host.art().fx.reset();
+    this.hud.reset(s);
+  }
+
+  get busy(): boolean {
+    return this.s.phase !== 'over';
+  }
+
+  // ------------------------------------------------------------ commands
+  act(c: Command): void {
+    if (c.type === 'down') {
+      this.idle = 0;
+      this.hint = null;
+      this.stopUntil = this.slowUntil = 0; // a new stroke never waits for a show
+      this.shouts.hush();
+      this.inCount = 0;
+      this.lastMult = 1;
+      if (this.s.phase !== 'over') this.host.sound('tap');
+    }
+    act(this.s, c);
+    if (c.type !== 'down') this.look();
+  }
+  /** Let go without closing the loop (the system took the finger, or a pause). */
+  drop(): void {
+    const p = this.s.pointer;
+    if (!this.s.drawing) return;
+    act(this.s, { type: 'down', x: p?.[0] ?? 0, y: p?.[1] ?? 0 });
+    act(this.s, { type: 'up' });
+    this.pv = this.fc = null;
+  }
+
+  private look(): void {
+    const s = this.s;
+    if (!s.drawing || s.spent || !s.path || s.path.length < 3) { this.pv = this.fc = null; return; }
+    this.pv = preview(s, s.path);
+    this.fc = this.pv.kind === 'shot' ? forecast(s, this.pv) : null;
+    const n = this.pv.ids.length;
+    if (n > this.inCount) this.host.sound('tick', { step: Math.min(9, n) });
+    this.inCount = n;
+    if (this.fc) {
+      if (this.fc.mult > this.lastMult) this.host.sound('tick', { step: Math.min(12, 3 + Math.round(Math.log2(this.fc.mult))), gain: 1.3 });
+      this.lastMult = this.fc.mult;
+    }
+  }
+
+  /** Factor on the game's clock; `now` is the real clock. */
+  timeScale(now: number): number {
+    if (now < this.stopUntil) return 0;
+    if (this.s.drawing && !this.s.spent) return 1;
+    if (this.cine) return this.cine > 1 ? 0.26 : 0.5;
+    if (now < this.slowUntil) return this.slowK;
+    return 1;
+  }
+  private stop(ms: number): void {
+    if (!this.s.drawing || this.s.spent) this.stopUntil = Math.max(this.stopUntil, performance.now() + ms * (this.host.calm ? 0.5 : 1));
+  }
+  private slow(k: number, ms: number): void {
+    this.slowK = k;
+    this.slowUntil = this.stopUntil + 0 > performance.now() ? this.stopUntil + ms : performance.now() + ms;
+  }
+  private rumble(px: number): void {
+    if (!this.host.calm) this.shake = Math.max(this.shake, px);
+  }
+
+  // ------------------------------------------------------------ one tick
+  update(dt: number): void {
+    const { s, host } = this;
+    const { fx } = host.art();
+    this.time += dt;
+    if (this.finish >= 0) this.finish += dt;
+    if (this.bot) for (const c of this.bot(s)) this.act(c);
+    this.popsNow = 0;
+    const phase = s.phase;
+    for (const e of step(s)) this.handle(e);
+    if (s.drawing && !s.spent) this.look(); else this.pv = this.fc = null;
+
+    // where the action is: words keep away from it
+    const f = this.shouts.focus;
+    f.length = 0;
+    if (s.pointer && s.drawing) f.push(s.pointer[1]);
+    for (const q of s.flyers) f.push(q.y);
+    this.shouts.update(dt);
+    fx.update(dt);
+    this.hud.update(s, dt);
+    this.moveBits(dt);
+    this.follow(dt);
+    this.film();
+    this.help(dt);
+
+    const left = s.cfg.time - s.t;
+    host.heat(s.fever > 0 || s.phase === 'finale' || (s.mode === 'run' && phase === 'play' && left < 12) ? 1 : 0);
+    if ((s.fever > 0 || (s.phase === 'finale' && s.finaleShot)) && Math.floor(this.time * 2.2) !== Math.floor((this.time - dt) * 2.2))
+      fx.rocket(fx.rnd(30, W - 30), 130, fx.rnd(-10, 70), Math.floor(fx.rnd(0, 5)), fx.rnd(0.5, 0.9), fx.rnd(0, 1) < 0.25 ? 'heart' : 'ball');
+  }
+
+  private moveBits(dt: number): void {
+    for (const p of this.tosses) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 620 * dt; p.rot += p.spin * dt; }
+    this.tosses = this.tosses.filter((p) => p.t < 0.55);
+    for (const p of this.pulls) p.t += dt;
+    this.pulls = this.pulls.filter((p) => p.t < 0.2);
+    for (const g of this.ghosts) g.t += dt;
+    this.ghosts = this.ghosts.filter((g) => g.t < 0.32);
+    for (const [id, t] of this.fright) if (t <= dt) this.fright.delete(id); else this.fright.set(id, t - dt);
+    this.shake *= Math.pow(0.002, dt);
+    this.flash *= Math.pow(0.003, dt);
+  }
+
+  /** Trails, near misses and the one number that rides on the leader. */
+  private follow(dt: number): void {
+    const { s } = this;
+    for (const t of this.trails.values()) t.live = false;
+    const lead = new Map<number, Flyer>();
+    for (const f of s.flyers) {
+      let t = this.trails.get(f.id);
+      if (!t) this.trails.set(f.id, (t = { c: f.c, big: f.giant, pts: [], t: 0, live: true }));
+      t.live = true;
+      t.pts.push([f.x, f.y]);
+      if (t.pts.length > (f.giant ? 22 : 14)) t.pts.shift();
+      const l = lead.get(f.vol);
+      if (!l || (f.giant && !l.giant) || (f.giant === l.giant && f.gen < l.gen)) lead.set(f.vol, f);
+      const reach = f.r + (f.giant ? 70 : 34);
+      for (const w of s.walkers) if (Math.abs(w.x - f.x) < reach + R && Math.abs(w.y - f.y) < reach + R) this.fright.set(w.id, 0.45);
+    }
+    for (const [id, t] of this.trails) {
+      if (t.live) continue;
+      t.pts.splice(0, 2);
+      if (t.pts.length < 2) this.trails.delete(id);
+    }
+    for (const [vol, f] of lead) {
+      const v = s.vols[f.vol]!;
+      if (v.finale || v.mult <= 1) continue;
+      let g = this.tags.get(vol);
+      if (!g) this.tags.set(vol, (g = { n: v.mult, x: f.x, y: f.y - 40, bump: 1, hold: 0, from: this.time }));
+      if (v.mult !== g.n) { g.n = v.mult; g.bump = 1; }
+      const size = 26 + Math.min(30, Math.log2(g.n) * 3.4);
+      const half = size * 0.8 + 10;
+      const tx = clamp(f.x, half, W - half), up = f.y - f.r - size * 0.8 - 8;
+      const ty = up > 118 ? up : f.y + f.r + size * 0.8 + 8;
+      const k = 1 - Math.pow(0.0001, dt * 1.4);
+      g.x += (tx - g.x) * k;
+      g.y += (ty - g.y) * k;
+      g.hold = 0;
+    }
+    for (const [vol, g] of this.tags) {
+      g.bump *= Math.pow(0.012, dt);
+      if (lead.has(vol)) continue;
+      g.hold += dt;
+      if (g.hold > (multTier(g.n) >= 2 ? 0.75 : 0.35)) this.tags.delete(vol);
+    }
+  }
+
+  /** The camera plays director for exactly one thing: a shot that is about to reach its giant. */
+  private film(): void {
+    const { s, host } = this;
+    const was = this.cine;
+    this.cine = 0;
+    const g = s.giant;
+    if (g && s.phase === 'play' && !(s.drawing && !s.spent)) {
+      for (const f of s.flyers) {
+        if (f.c !== g.c || f.giant || f.stuck) continue;
+        const dx = g.x - f.x, dy = g.y - f.y, along = dx * f.dx + dy * f.dy, off = Math.abs(dx * f.dy - dy * f.dx);
+        const big = f.banks > 0 || (s.vols[f.vol]?.mult ?? 1) >= 8;
+        if (along > 0 && along < Math.min(f.left, big ? 150 : 100) && off < g.r + f.r - 4) { this.cine = big ? 2 : 1; this.cineAt = [(f.x + g.x) / 2, (f.y + g.y) / 2]; }
+      }
+    }
+    if (this.cine && !was) host.sound('rise', { gain: this.cine > 1 ? 1 : 0.6 });
+    this.camWas = { ...this.cam };
+    const fin = s.phase === 'finale' && s.finaleShot;
+    const hold = performance.now() < this.slowUntil && this.slowK < 0.6 && s.phase === 'play';
+    const z = host.calm ? 1 : this.cine > 1 ? 1.34 : this.cine ? 1.14 : hold ? 1.18 : fin ? 1.03 : 1;
+    const k = this.cine ? 0.22 : 0.085;
+    if (this.cine) { this.cam.x += (this.cineAt[0] - this.cam.x) * 0.3; this.cam.y += (this.cineAt[1] - this.cam.y) * 0.3; }
+    this.cam.z += (z - this.cam.z) * k;
+    const d = this.cine > 1 ? 0.62 : this.cine ? 0.3 : s.drawing && !s.spent && (this.inCount || s.len > 60) ? 0.5 : s.phase === 'finale' && !s.finaleShot ? 0.22 : 0;
+    this.dark += (d - this.dark) * 0.2;
+  }
+
+  /** The ghost finger: until three good loops were made, and for anybody who waits long. */
+  private help(dt: number): void {
+    const { s, host } = this;
+    const tut = s.mode === 'tut';
+    const quiet = s.drawing || s.flyers.length > 0 || s.phase !== 'play' || (s.tutWait ?? 0) > 0 || !hasRope(s);
+    if (quiet) { this.idle = Math.min(this.idle, 0.3); this.hint = null; return; }
+    this.idle += dt;
+    const need = host.good() < 3;
+    const wait = tut ? 0.5 : s.first && need ? 0.9 : need ? 2.4 : s.shots === 0 ? 4 : 7;
+    if (this.idle < wait) return;
+    this.hintT += dt;
+    if (!this.hint || this.hintT > 3.1) {
+      this.hint = tut ? guide.lessonHint(s, LESSONS[s.lesson!]!.loop) : guide.findHint(s);
+      this.hintT = 0;
+      this.hintFc = null;
+    }
+    if (this.hint && !this.hintFc && this.hintT > 1.5) { const p = preview(s, this.hint); this.hintFc = forecast(s, p); }
+  }
+
+  // ------------------------------------------------------------ what happened
+  private say(s: Shout): void {
+    this.shouts.say(s);
+  }
+  private card(str: string, sub: string, pic: Shout['pic'], o: Partial<Shout> = {}): void {
+    this.say({ str, sub, size: 31, style: 'gold', prio: 2, life: this.host.good() < 3 ? 2 : 1.5, ...(pic ? { pic } : {}), ...o });
+  }
+
+  private handle(e: Ev): void {
+    const { s, host } = this;
+    const a = host.art();
+    const { fx } = a;
+    const pan = e.x === undefined ? 0 : clamp((e.x - W / 2) / 260, -0.7, 0.7);
+    switch (e.t) {
+      case 'loop': this.loopClosed(e); break;
+      case 'squeeze': this.pulls.push({ c: e.c, x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0 }); break;
+      case 'launch': {
+        const big = e.n >= T.bigN;
+        this.stop(40 + Math.min(5, e.n) * 9);
+        this.rumble(2 + Math.min(5, e.n));
+        fx.ring(e.x, e.y, 40 + Math.min(6, e.n) * 7, CAST[e.c]!.b, 0.35, 8);
+        fx.rays(e.x, e.y, 34 + e.n * 5, 10, '#fff6c0', 0.24);
+        fx.puff(e.x - e.dx * 12, e.y - e.dy * 12, 5, 9);
+        host.sound(big ? 'launchbig' : 'launch', { pan });
+        break;
+      }
+      case 'join': {
+        const n = Math.round(Math.log2(e.mult));
+        fx.star(e.x, e.y, CAST[e.c]!.b, 5, 170, 6);
+        fx.heart(e.x, e.y - 8, 2);
+        fx.ring(e.x, e.y, 36, CAST[e.c]!.b, 0.3, 6);
+        this.stop(e.mult >= 32 ? 45 : 26);
+        if (e.mult >= 64) this.rumble(5);
+        host.sound('join', { step: Math.min(12, n), pan });
+        break;
+      }
+      case 'bank':
+        fx.ring(e.x, e.y, 54, '#8ee8ff', 0.35, 8);
+        fx.flashAt(e.x, e.y, 2, 60, 0.3);
+        host.sound('bank', { pan });
+        if (s.flyers.length < 3) this.say({ str: 'かべドン！', size: 34, style: 'sky', prio: 1, life: 0.7 });
+        break;
+      case 'allJoin':
+        fx.ring(e.x, e.y, 96, CAST[e.c]!.b, 0.5, 10);
+        fx.rays(e.x, e.y, 90, 16, '#fff', 0.35);
+        this.stop(110);
+        this.rumble(8);
+        host.sound('alljoin');
+        this.say({ str: 'いっせい！', size: 44, style: 'pink', prio: 2, life: 0.9 });
+        break;
+      case 'pop': {
+        this.popsNow++;
+        const fin = s.phase === 'finale';
+        if (this.tosses.length < 34) {
+          const away = Math.atan2(e.y - this.near(e.x, e.y)[1], e.x - this.near(e.x, e.y)[0]);
+          this.tosses.push({ c: e.c, x: e.x, y: e.y, vx: Math.cos(away) * 150, vy: Math.sin(away) * 110 - 190, rot: 0, spin: fx.rnd(-14, 14), t: 0, r: 15 });
+        }
+        fx.star(e.x, e.y, CAST[e.c]!.b, fin ? 2 : 4, 140, 5);
+        if (!fin || this.popsNow < 3) fx.ring(e.x, e.y, 25, '#fff', 0.22, 4);
+        if (this.popsNow === 1) fx.puff(e.x, e.y, 3, 7);
+        host.sound('pop', { step: Math.min(12, Math.floor((e.chain - 1) / (fin ? 6 : 1.6))), pan, gain: this.popsNow > 2 ? 0.6 : 1 });
+        if (fin && ++this.finalePops % 6 === 0) fx.rocket(e.x, e.y, fx.rnd(-20, 90), e.c, fx.rnd(0.7, 1.2), this.finalePops % 18 === 0 ? 'heart' : 'ball');
+        this.rumble(1.5);
+        break;
+      }
+      case 'land':
+        if (e.r) { fx.ring(e.x, e.y, e.r + 14, CAST[e.c]!.b, 0.35, 6); fx.puff(e.x, e.y, e.r > 50 ? 10 : 4, e.r > 50 ? 16 : 8); }
+        break;
+      case 'bounce': fx.ring(e.x, e.y, 24, '#dff6ff', 0.22, 4); fx.star(e.x, e.y, '#8ee8ff', 3, 110, 4); host.sound('tick', { step: 1, pan, gain: 0.8 }); break;
+      case 'stuck':
+        fx.spikes(e.x, e.y, 9);
+        host.sound('stuck', { pan });
+        this.stop(60);
+        this.card('いがぐりだ！', `${T.bigN}ひきで おすと こわせるよ`, guide.pics.chestnut(a), { edge: '#ffb38a' });
+        break;
+      case 'smash':
+        fx.spikes(e.x, e.y, 14); fx.rays(e.x, e.y, 60, 12, '#ffe27a');
+        this.rumble(8); this.stop(60);
+        host.sound('smash', { pan });
+        this.say({ str: 'ばきーん！', size: 40, style: 'gold', prio: 2, life: 0.7 });
+        break;
+      case 'bunch':
+        fx.ring(e.x, e.y, 60, CAST[e.c]!.b, 0.35, 8);
+        host.sound('bunch', { pan });
+        this.card('ぎゅっ！', 'ぶつけると みんな とぶ', guide.pics.friends(a, e.c), { life: 1.3, edge: CAST[e.c]!.b });
+        break;
+      case 'tie': case 'crowd': fx.star(e.x, e.y, '#ffe27a', 9, 200, 6); this.rumble(5); host.sound('bonk', { pan }); break;
+      case 'tickle': host.sound('tickle', { pan }); break;
+      case 'streak':
+        this.hud.beat('streak');
+        host.sound('streak', { step: Math.min(8, e.n - 1) });
+        if (e.n === T.feverStreak - 1 && s.fever <= 0 && s.phase === 'play') this.say({ str: 'あと 1かいで まつりだ！', size: 30, style: 'pink', prio: 1, life: 1.1 });
+        break;
+      case 'streakEnd': this.hud.beat('streak'); break;
+      case 'refund': this.hud.beat('rope'); break;
+      case 'store': this.hud.store(e.gain); host.sound('store'); break;
+      case 'bell':
+        fx.ring(e.x, e.y, 100, '#ffe27a', 0.6, 10); fx.star(e.x, e.y, '#ffe27a', 14, 230, 7); fx.flashAt(e.x, e.y, 1, 110, 0.5);
+        this.stop(80); this.rumble(6);
+        host.sound('bell', { pan });
+        this.say({ str: 'ちりーん！', size: 44, style: 'gold', prio: 2, life: 0.9 });
+        break;
+      case 'bellMove': this.hud.bellFrom = [e.x, e.y, this.time]; break;
+      case 'giantHit':
+        host.sound('gianthit', { pan });
+        this.rumble(4);
+        if (s.giant) this.card('いろが ちがう！', `${CAST[s.giant.c]!.name}を ぶつけよう`, guide.pics.giant(a, s.giant.c), { edge: CAST[s.giant.c]!.b });
+        break;
+      case 'giantGo': this.giantGo(e); break;
+      case 'fever':
+        if (!host.calm) this.flash = 0.5;
+        this.rumble(9);
+        host.sound('fever');
+        fx.confetti(W, 60);
+        for (let i = 0; i < 5; i++) fx.rocket(40 + i * 74, 150, fx.rnd(10, 80), i, 1, i === 2 ? 'heart' : 'ball', i * 0.09);
+        this.say({ str: 'まつりだ！', sub: 'てんすう 2ばい', size: 58, style: 'pink', prio: 4, life: 1.4 });
+        break;
+      case 'event': this.guest(e); break;
+      case 'volley': this.volleyDone(e); break;
+      case 'goal':
+        host.sound('win');
+        if (!host.calm) this.flash = 0.35;
+        fx.confetti(W, 70);
+        this.say({ str: 'できた！', size: 64, style: 'gold', prio: 5, life: 1 });
+        break;
+      case 'finaleStart':
+        this.pv = this.fc = null;
+        this.finalePops = 0;
+        if (!host.calm) this.flash = 0.35;
+        host.sound('finalestart');
+        this.shouts.clear();
+        this.hud.finale();
+        break;
+      case 'finale': {
+        this.shouts.clear();
+        this.stop(230);
+        this.slow(0.45, 650);
+        this.rumble(15);
+        if (!host.calm) this.flash = 0.8;
+        host.sound('finale');
+        fx.rays(e.x, e.y, 210, 26, '#fff6c0', 0.55);
+        fx.ring(e.x, e.y, 260, '#ffe23f', 0.7, 18);
+        fx.confetti(W, 60);
+        for (let i = 0; i < 7; i++) fx.rocket(30 + i * 52, e.y, fx.rnd(0, 110), i, 1.3, (['ball', 'heart', 'star'] as const)[i % 3]!, 0.15 + i * 0.1);
+        this.hud.fire();
+        break;
+      }
+      case 'tutMiss': this.card('おしい！', 'なかまの ほうへ とばそう', guide.pics.friends(a, 0), { life: 1.1, y: s.H - 84 }); break;
+      case 'lesson':
+        this.hint = null; this.idle = 0;
+        if (!e.again) host.sound('streak', { step: 3 + e.n });
+        break;
+      case 'tutDone': host.sound('win'); fx.confetti(W, 70); this.shouts.clear(); this.say({ str: 'できた！', sub: 'まつりへ いこう！', size: 60, style: 'gold', prio: 5, life: 1.6, y: s.H * 0.4 }); host.onTaught(); break;
+      case 'over': if (s.mode !== 'tut') host.onOver(s); break;
+    }
+  }
+
+  private near(x: number, y: number): Point {
+    let best: Point = [x, y + 1], d = 1e9;
+    for (const f of this.s.flyers) { const q = (f.x - x) ** 2 + (f.y - y) ** 2; if (q < d) { d = q; best = [f.x, f.y]; } }
+    return best;
+  }
+
+  /** Every loop says what became of it; a failed one with a picture of the reason. */
+  private loopClosed(e: Ev): void {
+    const { s, host } = this;
+    const a = host.art();
+    const P = e.poly as Point[];
+    let cx = 0, cy = 0;
+    for (const p of P) { cx += p[0] / P.length; cy += p[1] / P.length; }
+    this.ghosts.push({ P, good: e.kind === 'shot' || e.kind === 'bunch' || e.kind === 'finale', t: 0, cx, cy });
+    const inside = s.walkers.filter((w) => inPoly(w.x, w.y, P));
+    const kinds = inside.map((w) => w.c).sort((x, y) => x - y);
+    const y = s.mode === 'tut' ? { y: s.H - 84 } : {};
+    if (e.kind === 'shot' || e.kind === 'finale') { host.sound('squeeze'); return; }
+    if (e.kind === 'none' || e.kind === 'norope') host.sound('norope');
+    if (e.kind === 'none') this.card('だれも いない！', 'ぐるっと かこもう', guide.pics.loop(a), { edge: '#b9a9dd', ...y });
+    else if (e.kind === 'norope') this.card('なわは おやすみちゅう', 'すこし まつと もどるよ', guide.pics.rope(a), { edge: '#b9a9dd', life: 1.2 });
+    else if (e.kind === 'small') { host.sound('tickle'); this.say({ str: 'もっと おおきく！', sub: `${e.total}ひき → ${T.finaleMin}ひき`, size: 40, style: 'gold', prio: 5, life: 1.1 }); }
+    else if (e.kind === 'tickle') this.card('たりない！', '3びき いじょう まぜて かこもう', guide.pics.few(a, kinds.slice(0, 2)), { edge: '#b9a9dd', ...y });
+    else if (e.kind === 'crowd') this.card('おおすぎ！', `${T.crowd}ひきまでに しよう`, guide.pics.crowd(a, kinds), { edge: '#ff8a8a', prio: 3 });
+    else if (e.kind === 'tie') {
+      const set = [...new Set(kinds)];
+      this.card('おなじ かず！', 'すくない いろを つくろう', guide.pics.tie(a, set.length ? set : [0, 1], Math.max(1, Math.round(kinds.length / Math.max(1, set.length)))), { edge: '#ff8a8a', prio: 3, ...y });
+    }
+  }
+
+  private giantGo(e: Ev): void {
+    const { host } = this;
+    const { fx } = host.art();
+    const big = this.cam.z > 1.2 || e.mult >= 32;
+    this.stop(big ? 260 : 140);
+    this.slow(big ? 0.4 : 0.7, big ? 620 : 260);
+    this.rumble(big ? 16 : 9);
+    if (!host.calm) this.flash = big ? 0.9 : 0.45;
+    fx.rays(e.x, e.y, big ? 230 : 130, big ? 28 : 16, '#fff6c0', 0.6);
+    fx.rays(e.x, e.y, big ? 160 : 90, 14, CAST[e.c]!.b, 0.45);
+    fx.ring(e.x, e.y, big ? 210 : 130, CAST[e.c]!.b, 0.6, 16);
+    fx.star(e.x, e.y, CAST[e.c]!.b, big ? 26 : 14, 320, 9);
+    fx.flashAt(e.x, e.y, e.c === 3 ? 3 : e.c, big ? 230 : 130, 0.6);
+    if (big) for (let i = 0; i < 4; i++) fx.rocket(50 + i * 92, 170, fx.rnd(10, 80), i, 1.1, i % 2 ? 'star' : 'ball', 0.2 + i * 0.1);
+    host.sound('giantgo');
+    this.say({ str: 'どすこーい！', size: big ? 56 : 42, style: 'gold', prio: 4, life: big ? 1.3 : 0.9 });
+  }
+
+  private guest(e: Ev): void {
+    const { s, host } = this;
+    const a = host.art();
+    host.sound(e.kind === 'parade' ? 'parade' : 'event');
+    const o = { prio: 3, life: 1.9, edge: '#ffd23f' };
+    if (e.kind === 'giant') {
+      this.rumble(8);
+      if (s.giant) { a.fx.puff(s.giant.x, s.giant.y + 30, 10, 16); a.fx.ring(s.giant.x, s.giant.y, 80, '#fff', 0.5, 8); }
+      this.card('おおもの きた！', `${CAST[e.c]!.name}を ぶつけよう`, guide.pics.giant(a, e.c), o);
+    } else if (e.kind === 'bell') this.card('すずが でた！', s.cfg.strictBell ? 'おなじ いろを ぶつけよう' : 'ぶつけて ならそう', guide.pics.bell(a, s.cfg.strictBell ? e.c : null), o);
+    else if (e.newcomer >= 0) this.card(`${CAST[e.newcomer]!.name}も きた！`, 'ならびに そって とばそう', guide.pics.parade(a, e.newcomer), o);
+    else this.card('ぎょうれつだ！', 'ならびに そって とばそう', guide.pics.parade(a, s.walkers.find((w) => w.par)?.c ?? 0), o);
+  }
+
+  private volleyDone(e: Ev): void {
+    const { s, host } = this;
+    const { fx } = host.art();
+    if (e.finale) {
+      this.finish = 0;
+      if (!host.calm) this.flash = 0.4;
+      fx.confetti(W, 110);
+      host.sound('win');
+      this.say({ str: `${e.count}ひき！`, sub: 'ぜんぶ ぽーん！', size: 70, style: 'gold', prio: 6, life: 1.6, y: s.H * 0.42 });
+      return;
+    }
+    if (e.joins >= 1) host.onGood();
+    else if (s.mode !== 'tut' && host.good() < 3) this.card('なかま なし…', 'おなじ いろに ぶつけよう', guide.pics.friends(host.art(), 0), { life: 1.5, prio: 1, edge: '#b9a9dd' });
+    if (s.mode === 'tut') return;
+    if (e.tier >= 3) { fx.confetti(W, 60); this.rumble(8); this.say({ str: `${e.count}ひき！`, size: 60, style: 'pink', prio: 3, life: 1.1 }); }
+    else if (e.tier === 2 && e.count >= 16) this.say({ str: `${e.count}ひき！`, size: 42, style: 'gold', prio: 2, life: 0.8 });
+  }
+
+  // ------------------------------------------------------------ drawing
+  /** `px`: device px per CSS px. */
+  draw(ctx: Ctx, v: View, px: number, alpha: number, _info?: FrameInfo): void {
+    const { s, host } = this;
+    const a = host.art();
+    const { fx, bg } = a;
+    const d = alpha * DT;
+    const t = this.time + d;
+    const k = v.k * px;
+    const wx = v.ox / v.k, wy = v.oy / v.k;
+    const z = this.camWas.z + (this.cam.z - this.camWas.z) * alpha;
+    const cx = wx + this.camWas.x + (this.cam.x - this.camWas.x) * alpha, cy = wy + this.camWas.y + (this.cam.y - this.camWas.y) * alpha;
+    const fever = s.fever > 0 || s.phase === 'finale';
+
+    ctx.setTransform(k * z, 0, 0, k * z, k * cx * (1 - z), k * cy * (1 - z));
+    ctx.globalAlpha = 1;
+    bg.drawStatic(ctx);
+    bg.drawSky(ctx, t);
+    ctx.translate(wx, wy);
+    fx.drawSky(ctx, d);
+    ctx.translate(-wx, -wy);
+    bg.drawStrings(ctx, t, fever);
+    if (fever) this.hue(ctx, v, t);
+    ctx.translate(wx + Math.sin(t * 97) * this.shake, wy + Math.cos(t * 83) * this.shake);
+
+    this.drawGround(ctx, t);
+    const stars = this.drawHerd(ctx, v, t, d);
+    this.drawFlyers(ctx, t, d);
+    fx.drawGround(ctx, d);
+    if (this.pv || (s.drawing && !s.spent)) this.drawStroke(ctx, t, stars);
+    if (this.hint) this.drawHint(ctx, t);
+    if (s.phase === 'finale' && !s.finaleShot && !s.drawing) this.drawFinaleCall(ctx, t);
+    this.drawTags(ctx, t, 'front');
+
+    // the words do not zoom
+    ctx.setTransform(k, 0, 0, k, k * wx, k * wy);
+    ctx.globalAlpha = 1;
+    if (this.finish >= 0) this.drawParade(ctx, t, this.finish + d);
+    if (this.cam.z < 1.12) drawHud(ctx, a, s, this.hud, t, d);
+    this.shouts.draw(ctx, a.text, W, t, d);
+    if (this.flash > 0.02) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = Math.min(0.8, this.flash * 0.75);
+      ctx.fillStyle = '#fff4d6';
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private hue(ctx: Ctx, v: View, t: number): void {
+    const { fx } = this.host.art();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.34 + Math.sin(t * 8) * 0.08;
+    const s = v.fullW * 1.3;
+    ctx.drawImage(fx.glows[4]!, -s * 0.62, v.fullH * 0.45, s, s);
+    ctx.drawImage(fx.glows[1]!, v.fullW - s * 0.4, v.fullH * 0.35, s, s);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  private drawGround(ctx: Ctx, t: number): void {
+    const { s, host } = this;
+    const { guests, fx } = host.art();
+    for (const g of this.ghosts) {
+      const u = g.t / 0.32, k = g.good ? 1 - Math.min(0.62, u * 1.5) : 1 + u * 0.12;
+      drawRope(ctx, g.P.map(([x, y]) => [g.cx + (x - g.cx) * k, g.cy + (y - g.cy) * k] as const), t, { closed: true, mood: g.good ? 'go' : 'no', alpha: 1 - u, width: g.good ? 7 : 5 });
+    }
+    // a tied bunch is really tied together
+    const gangs = new Map<number, Walker[]>();
+    for (const w of s.walkers) if (w.bunch) { const l = gangs.get(w.bunch); if (l) l.push(w); else gangs.set(w.bunch, [w]); }
+    for (const L of gangs.values()) {
+      let x = 0, y = 0, r = 0;
+      for (const w of L) { x += w.x / L.length; y += w.y / L.length; }
+      for (const w of L) r = Math.max(r, Math.hypot(w.x - x, w.y - y));
+      const P: Point[] = [];
+      for (let i = 0; i < 20; i++) { const q = (i / 20) * TAU; P.push([x + Math.cos(q) * (r + 19), y + Math.sin(q) * (r + 17)]); }
+      ctx.globalAlpha = 0.5; ctx.drawImage(fx.glows[1]!, x - r - 40, y - r - 40, (r + 40) * 2, (r + 40) * 2); ctx.globalAlpha = 1;
+      drawRope(ctx, P, t, { closed: true, width: 4, alpha: L[0]!.bunchT < 1.5 && Math.sin(t * 20) > 0 ? 0.4 : 1 });
+    }
+    for (const q of s.thorns) {
+      const age = clamp((s.t - q.born) * 4, 0, 1);
+      ctx.fillStyle = 'rgba(20,4,40,.35)'; ctx.beginPath(); ctx.ellipse(q.x, q.y + 15, 14, 5, 0, 0, TAU); ctx.fill();
+      guests.draw(ctx, 'chestnut', q.x, q.y - (1 - age) * 90, 0.66, Math.sin(t * 1.6 + q.id) * 0.16);
+    }
+  }
+
+  /** Two layers: everybody, then the shade, then those the loop and its path touch. */
+  private drawHerd(ctx: Ctx, v: View, t: number, d: number): (() => void) {
+    const { s, host, pv, fc } = this;
+    const a = host.art();
+    const { cast } = a;
+    const inside = pv && pv.ids.length ? pv.ids : null;
+    const marked = fc ? new Set(fc.marks.map((m) => m.id)) : null;
+    const pals = fc ? new Set(fc.marks.filter((m) => m.what === 'pal').map((m) => m.id)) : null;
+    const odds = pv?.kind === 'shot' ? pv.odds!.map((o) => o.id) : [];
+    const finger = s.drawing ? s.pointer : null;
+    const fever = s.fever > 0;
+    const beat = host.beat() ?? t * 2.1;
+    const herd = this.herd;
+    herd.length = 0;
+    for (const w of s.walkers) herd.push(w);
+    herd.sort((p, q) => p.y - q.y);
+
+    // shadows in one go
+    ctx.fillStyle = 'rgba(20,4,40,.32)';
+    ctx.beginPath();
+    for (const w of herd) { ctx.moveTo(w.x + 13, w.y + 14); ctx.ellipse(w.x, w.y + 14, 13, 4.5, 0, 0, TAU); }
+    ctx.fill();
+    const one = (w: Walker): void => {
+      const born = clamp((s.t - w.born) * 4.5, 0.05, 1);
+      let mood: Mood = 'idle', x = w.x + w.vx * d, y = w.y + w.vy * d, sx = 1, sy = 1, rot = 0, r = 16;
+      const breath = Math.sin(t * 4.6 + w.id * 1.7) * 0.045;
+      sx += breath; sy -= breath;
+      const scared = this.fright.get(w.id) ?? 0;
+      if (w.dizzy > 0) { mood = 'dizzy'; x += Math.sin(t * 9 + w.id) * 2; rot = Math.sin(t * 7 + w.id) * 0.16; }
+      else if (odds.includes(w.id)) {
+        // the one that will fly sticks out and trembles
+        const q = pv!.dirs![odds.indexOf(w.id)]!;
+        mood = 'squish'; r = 22;
+        x += q.dx * 7 + Math.sin(t * 61) * 1.5; y += q.dy * 7 + Math.cos(t * 53) * 1.5;
+        sx = 0.84 + Math.sin(t * 34) * 0.05; sy = 1.2 - Math.sin(t * 34) * 0.05;
+      } else if (inside?.includes(w.id)) {
+        if (pv!.kind === 'shot') {
+          const o = pv!.odds![0]!, dx = o.x - w.x, dy = o.y - w.y, m = Math.hypot(dx, dy) || 1, lean = 4 + Math.sin(t * 15 + w.id) * 2.5;
+          mood = 'lean'; x += (dx / m) * lean; y += (dy / m) * lean; rot = clamp(dx / m, -1, 1) * 0.18;
+        } else if (pv!.kind === 'tie' || pv!.kind === 'crowd') { mood = 'angry'; x += Math.sin(t * 44 + w.id) * 1.6; }
+        else { mood = 'wow'; y -= 2; }
+      } else if (pals?.has(w.id)) { mood = 'fly'; y -= Math.abs(Math.sin(t * 13 + w.id)) * 7; }
+      else if (scared > 0) { mood = 'wow'; const h = Math.sin((1 - scared / 0.45) * Math.PI); y -= Math.max(0, h) * 7; sy += 0.1; sx -= 0.06; }
+      else if (w.par) { mood = 'fly'; y -= Math.abs(Math.sin(t * 9 + w.id)) * 6; }
+      else if (finger && Math.hypot(finger[0] - w.x, finger[1] - w.y) < 52) { mood = 'wow'; const m = Math.hypot(finger[0] - w.x, finger[1] - w.y) || 1; x -= ((finger[0] - w.x) / m) * 3; y -= ((finger[1] - w.y) / m) * 3; sx = 1.07; sy = 0.93; }
+      else if (fever || s.phase === 'finale') { const h = Math.abs(Math.sin((beat + (w.id % 2) * 0.5) * Math.PI)); y -= h * 7; rot = (w.id % 2 ? 1 : -1) * 0.12 * Math.sin(beat * Math.PI); mood = w.id % 3 ? 'idle' : 'fly'; sy += (h - 0.5) * 0.1; }
+      else if (!host.calm) {
+        // small lives: a hop now and then, and a wave that runs over the plaza
+        const hop = (t * 0.31 + w.id * 0.618) % 1, ola = (t * 90 - w.x - w.y * 0.35) % 900;
+        if (hop < 0.09) y -= Math.sin((hop / 0.09) * Math.PI) * 8;
+        else if (ola > 0 && ola < 70) { y -= Math.sin((ola / 70) * Math.PI) * 9; mood = 'wow'; }
+        rot = clamp(w.vx / 20, -1, 1) * 0.07;
+      }
+      if (born < 1) { const b = born * (2 - born) + Math.sin(born * Math.PI) * 0.25; sx *= b; sy *= b; }
+      if (r > 16) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(a.fx.glows[5]!, x - 46, y - 46, 92, 92); ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y + 1, 27 + Math.sin(t * 16) * 1.5, 0, TAU); ctx.stroke(); }
+      cast.draw(ctx, w.c, mood, x, y, r, t, { sx, sy, rot, phase: w.id * 1.7 });
+    };
+    const lit = (w: Walker): boolean => !!inside?.includes(w.id) || !!marked?.has(w.id);
+    for (const w of herd) if (!lit(w)) one(w);
+    if (s.bell) this.drawBell(ctx, t);
+    if (this.dark > 0.01) { ctx.fillStyle = `rgba(14,6,40,${this.dark.toFixed(3)})`; ctx.fillRect(-60, 60, W + 120, v.fullH + 60); }
+    if (fc) guide.drawPath(ctx, fc, t);
+    if (this.hint && this.hintFc) guide.drawPath(ctx, this.hintFc, t);
+    for (const w of herd) if (lit(w) && !odds.includes(w.id)) one(w);
+    if (s.giant) this.drawGiant(ctx, t);
+    if (fc) guide.drawMarks(ctx, fc, t);
+    if (this.hint && this.hintFc) guide.drawMarks(ctx, this.hintFc, t);
+    const last = (): void => { for (const w of herd) if (odds.includes(w.id)) one(w); };
+    for (const p of this.pulls) { const u = (p.t + d) / 0.2, e = Math.min(1, u * u); cast.draw(ctx, p.c, 'squish', p.x + (p.tx - p.x) * e * 0.8, p.y + (p.ty - p.y) * e * 0.8, 16 * (1 - 0.7 * e), t, { sx: 1.2, sy: 0.85 }); }
+    for (const p of this.tosses) { const u = Math.min(1, (p.t + d) / 0.55); cast.draw(ctx, p.c, 'wow', p.x + p.vx * d, p.y + p.vy * d, p.r * (1 - u * u * 0.8), t, { rot: p.rot }); }
+    return last;
+  }
+
+  private drawGiant(ctx: Ctx, t: number): void {
+    const { s, host, pv } = this;
+    const { cast, fx } = host.art();
+    const g = s.giant!;
+    const age = s.t - g.born, fall = Math.max(0, 1 - age * 3.2), land = clamp((age - 0.31) * 5, 0, 1);
+    const sq = land > 0 && land < 1 ? Math.sin(land * Math.PI) * 0.22 : 0, breath = Math.sin(t * 2.8) * 0.03;
+    ctx.fillStyle = 'rgba(20,4,40,.4)'; ctx.beginPath(); ctx.ellipse(g.x, g.y + 36, 40 * (1 - fall * 0.5), 11, 0, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + this.dark * 0.5; ctx.drawImage(fx.glows[g.c]!, g.x - 85, g.y - 85, 170, 170); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    const c = pv?.kind === 'shot' ? pv.odds![0]!.c : -1;
+    const mood: Mood = this.cine ? 'wow' : c === g.c ? 'fly' : c >= 0 ? 'angry' : 'idle';
+    cast.draw(ctx, g.c, mood, g.x + (this.cine ? Math.sin(t * 60) * 1.5 : 0), g.y - 2 - fall * fall * 420, 42, t, { sx: 1 + sq + breath, sy: 1 - sq - breath, phase: 2 });
+    if (age > 0.5 && !this.cine) {
+      // who launches it: a bubble with the small one
+      const y = g.y - 62 - Math.abs(Math.sin(t * 3.4)) * 3, yy = y < 116 ? g.y + 64 : y;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = CAST[g.c]!.line; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(g.x - 27, yy - 15, 54, 30, 15); ctx.fill(); ctx.stroke();
+      cast.draw(ctx, g.c, 'fly', g.x - 11, yy, 10.5, t);
+      ctx.fillStyle = '#ff4f8e'; ctx.font = '900 19px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('！', g.x + 13, yy + 1);
+    }
+  }
+
+  private drawBell(ctx: Ctx, t: number): void {
+    const { s, host } = this;
+    const { guests, cast, fx } = host.art();
+    const b = s.bell!;
+    let { x, y } = b;
+    const from = this.hud.bellFrom, u = from ? (this.time - from[2]) / 0.45 : 1;
+    if (from && u < 1) { const e = u * (2 - u); x = from[0] + (b.x - from[0]) * e; y = from[1] + (b.y - from[1]) * e - Math.sin(e * Math.PI) * 60; }
+    const off = b.cool > 0 && !s.cfg.moveBell;
+    const k = b.r / 25, drop = clamp((s.t - b.born) * 3, 0, 1);
+    y -= (1 - drop) * 160;
+    if (!off) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7; ctx.drawImage(fx.glows[1]!, x - 60, y - 60, 120, 120); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    if (s.cfg.strictBell) { ctx.strokeStyle = '#2a0a3c'; ctx.lineWidth = 11; ctx.beginPath(); ctx.arc(x, y, b.r + 5, 0, TAU); ctx.stroke(); ctx.strokeStyle = CAST[b.c]!.b; ctx.lineWidth = 6 + Math.sin(t * 8); ctx.stroke(); }
+    guests.draw(ctx, off ? 'bell-off' : 'bell', x, y, k * 0.95, Math.sin(t * 3) * (off ? 0.05 : 0.2));
+    if (s.cfg.strictBell && u >= 1) {
+      const bx = x + (x < W / 2 ? 1 : -1) * (b.r + 17), by = y + b.r * 0.6;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = CAST[b.c]!.line; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(bx, by, 16, 0, TAU); ctx.fill(); ctx.stroke();
+      cast.draw(ctx, b.c, 'fly', bx, by, 11, t);
+    }
+  }
+
+  private drawFlyers(ctx: Ctx, t: number, d: number): void {
+    const { s, host } = this;
+    const { cast, fx } = host.art();
+    const back = DT - d; // flyers are drawn where they were at this very moment
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const q of this.trails.values()) {
+      const n = q.pts.length, w = q.big ? 52 : 22;
+      ctx.strokeStyle = `rgba(${RGB[q.c]},.32)`;
+      for (let i = 1; i < n; i += 2) {
+        const p0 = q.pts[i - 1]!, p1 = q.pts[Math.min(n - 1, i + 1)]!;
+        ctx.lineWidth = w * (i / n);
+        ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    this.drawTags(ctx, t, 'back');
+    const slow = s.drawing && !s.spent ? T.slow! : 1;
+    for (const f of s.flyers) {
+      const vel = T.flySpeed! * (f.giant ? 0.75 : 1) * (f.left < 80 ? 0.45 + 0.55 * (f.left / 80) : 1) * slow;
+      const x = f.x - f.dx * vel * back, y = f.y - f.dy * vel * back;
+      const g = f.giant ? 210 : f.big ? 96 : 68;
+      ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(fx.glows[f.c]!, x - g / 2, y - g / 2, g, g); ctx.globalCompositeOperation = 'source-over';
+      if (f.banked) { ctx.strokeStyle = '#8ee8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, f.r + 7 + Math.sin(t * 34) * 2, 0, TAU); ctx.stroke(); }
+      // faces stay upright: lean into the flight, never upside down
+      const lean = clamp(f.dx, -1, 1) * 0.5;
+      const beat = Math.sin(t * 30 + f.id) * 0.06;
+      cast.draw(ctx, f.c, 'fly', x, y, f.giant ? 44 : f.big ? 22 : 19, t, { rot: f.giant ? Math.sin(t * 9) * 0.25 : lean, sx: 1.06 + beat, sy: 0.98 - beat, phase: f.id });
+    }
+  }
+
+  /** Everybody comes back for the last bow. */
+  private drawParade(ctx: Ctx, t: number, age: number): void {
+    const { s, host } = this;
+    const { cast } = host.art();
+    const base = s.H - 74;
+    for (let i = 0; i < 4; i++) {
+      const u = clamp((age - i * 0.05) * 3.2, 0, 1), r = 50, up = base + (1 - u * (2 - u)) * 220;
+      const hop = Math.abs(Math.sin(t * 8 + i * 0.8)) * 26 * u, q = Math.sin(t * 16 + i * 3) * 0.05;
+      ctx.fillStyle = 'rgba(20,4,40,.4)'; ctx.beginPath(); ctx.ellipse(W * (0.14 + i * 0.24), up + r, r * 0.9, r * 0.22, 0, 0, TAU); ctx.fill();
+      cast.draw(ctx, i, 'fly', W * (0.14 + i * 0.24), up - hop, r, t, { sx: 1 + q, sy: 1 - q, rot: Math.sin(t * 6 + i) * 0.1, phase: i });
+    }
+  }
+
+  private drawTags(ctx: Ctx, t: number, layer: 'back' | 'front'): void {
+    const a = this.host.art();
+    if ((this.s.drawing && !this.s.spent) || (this.shouts.now?.prio ?? 0) >= 4 && !this.s.flyers.length) return; // the eye is on the new loop
+    let top: Tag | null = null;
+    for (const g of this.tags.values()) if (!top || g.n > top.n) top = g;
+    if (!top) return;
+    ctx.globalAlpha = 1;
+    const out = 1 + Math.min(0.25, top.hold * 0.6);
+    // stay inside what the zoomed camera sees
+    const z = this.cam.z, f = this.cam.x, half = 20 + top.n.toString().length * 13;
+    const x = clamp(top.x, f * (1 - 1 / z) + half, f + (W - f) / z - half);
+    drawMult(ctx, a.fx, a.text, top.n, x, top.y, (24 + Math.min(12, Math.log2(top.n) * 1.5)) * out, t, top.bump, W - 40, layer);
+  }
+
+  private drawStroke(ctx: Ctx, t: number, stars: () => void): void {
+    const { s, pv, fc } = this;
+    const a = this.host.art();
+    const path = s.path;
+    if (!path || !s.drawing) return;
+    const tip = s.pointer ?? path[path.length - 1]!;
+    const P = path.length > 1 ? [...path, tip] : path;
+    const kind = pv?.kind;
+    const roped = hasRope(s);
+    const mood = !roped || kind === 'tie' || kind === 'crowd' ? 'no' : kind === 'shot' || kind === 'bunch' || kind === 'finale' ? 'go' : 'idle';
+    if (pv && kind !== 'none') {
+      ctx.beginPath();
+      for (const [x, y] of path) ctx.lineTo(x, y);
+      ctx.closePath();
+      ctx.fillStyle = mood === 'go' ? 'rgba(255,226,120,.16)' : mood === 'no' ? 'rgba(255,110,130,.14)' : 'rgba(255,255,255,.08)';
+      ctx.fill();
+    }
+    const start = path[0]!;
+    if (s.len > 60) {
+      // the gap that is still open
+      ctx.strokeStyle = 'rgba(255,248,232,.6)'; ctx.lineWidth = 3; ctx.setLineDash([2, 9]); ctx.lineDashOffset = -t * 40; ctx.beginPath(); ctx.moveTo(tip[0], tip[1]); ctx.lineTo(start[0], start[1]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,226,63,.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(start[0], start[1], 17 + Math.sin(t * 9) * 3, 0, TAU); ctx.stroke();
+    }
+    drawRope(ctx, P, t, { mood, tassel: true, whip: 1.8, width: 6.5, low: 1 - s.len / ropeOf(s) < 0.2 });
+    stars(); // who flies stands above everything
+    if (!pv) return;
+    const b = guide.badgeFor(a, s, pv, fc, t, roped);
+    if (!b) return;
+    const [x, y] = guide.placeBadge(path, tip, fc, b.w, s.mode === 'tut' ? 190 : 128, s.H - 30);
+    guide.drawBadge(ctx, b, x, y, t);
+  }
+
+  private drawHint(ctx: Ctx, t: number): void {
+    const { hint, hintFc, hintT } = this;
+    const a = this.host.art();
+    if (!hint) return;
+    const fade = clamp((3.1 - hintT) * 4, 0, 1);
+    const P = guide.partOf(hint, hintT / 1.5);
+    ctx.globalAlpha = 1;
+    if (P.length > 1) drawRope(ctx, P, t, { mood: hintFc ? 'go' : 'idle', alpha: 0.9 * fade, width: 5.5 });
+    const e = P[P.length - 1]!;
+    ctx.globalAlpha = fade;
+    if (hintT < 2.1) a.guests.draw(ctx, 'hand', e[0], e[1] + (hintFc ? 8 : 0), 1, -0.4);
+    ctx.globalAlpha = 1;
+  }
+
+  /** The last loop: it must be a big one, and the picture says so. */
+  private drawFinaleCall(ctx: Ctx, t: number): void {
+    const { s, host } = this;
+    const a = host.art();
+    if (s.finaleT < 0.5) return;
+    const cx = W / 2, cy = (s.A.y0 + s.A.y1) / 2 + 10, r = 132, u = ((s.finaleT - 0.5) % 1.7) / 1.3;
+    const P: Point[] = [];
+    for (let i = 0; i <= 40 * Math.min(1, u); i++) { const q = 0.8 - (i / 40) * TAU; P.push([cx + Math.cos(q) * r, cy + Math.sin(q) * r]); }
+    if (P.length > 2) drawRope(ctx, P, t, { mood: 'go', width: 7, alpha: 0.95 });
+    const e = P[P.length - 1] ?? [cx + r * 0.7, cy + r * 0.7];
+    a.text.draw(ctx, 'おおきく', cx, cy - 24, 46, { style: 'gold', t, wave: 3, age: s.finaleT - 0.5 });
+    a.text.draw(ctx, 'かこんで！', cx, cy + 26, 46, { style: 'gold', t, wave: 3, age: s.finaleT - 0.6 });
+    a.guests.draw(ctx, 'hand', e[0], e[1], 1.25, -0.4);
+  }
+}

@@ -71,7 +71,7 @@ export class MusicPlayer {
   }
 
   play(id: string): void {
-    if (!this.manifest.tracks[id]) throw new Error(`unknown track: ${id}`);
+    if (!this.manifest.tracks[id]) return;
     if (this.want === id && this.live?.playing === id) return;
     if (this.live?.playing) this.stopSources(0.25);
     this.want = id;

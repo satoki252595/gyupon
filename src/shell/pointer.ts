@@ -126,6 +126,13 @@ export interface PointerHandlers {
 export interface PointerOptions extends GestureOptions {
   /** Client px to game px. Default: relative to the element's bounding box. */
   toLocal?: (clientX: number, clientY: number) => LocalPoint;
+  /**
+   * Keep Safari's back swipe away from this element: its touches are cancelled at `touchstart`,
+   * so a stroke may start at the very edge (use it with `edgeBand: 0`).
+   */
+  ownEdges?: boolean;
+  /** Report every point between two frames. */
+  coalesced?: boolean;
 }
 
 export interface PointerStats {
@@ -196,12 +203,18 @@ export function attachPointer(el: HTMLElement, h: PointerHandlers, opts: Pointer
   };
   const onMove = (e: PointerEvent): void => {
     if (!tracker.active) return;
-    // Coalesced events give the full path on iOS/Chrome; the last one is enough for games.
-    dispatch(tracker.move(e.pointerId, e.clientX, e.clientY), e);
+    // Coalesced events give the full path on iOS/Chrome: a fast loop stays round.
+    const all = opts.coalesced ? (e.getCoalescedEvents?.() ?? []) : [];
+    if (all.length > 1) for (const c of all) dispatch(tracker.move(e.pointerId, c.clientX, c.clientY), e);
+    else dispatch(tracker.move(e.pointerId, e.clientX, e.clientY), e);
   };
   const onUp = (e: PointerEvent): void => dispatch(tracker.up(e.pointerId, e.clientX, e.clientY), e);
   const onCancel = (e: PointerEvent): void => dispatch(tracker.cancel(e.pointerId), e);
 
+  const onTouch = (e: TouchEvent): void => {
+    if (e.cancelable) e.preventDefault();
+  };
+  if (opts.ownEdges) el.addEventListener('touchstart', onTouch, { passive: false });
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
@@ -212,6 +225,7 @@ export function attachPointer(el: HTMLElement, h: PointerHandlers, opts: Pointer
     stats,
     tracker,
     detach: () => {
+      el.removeEventListener('touchstart', onTouch);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
