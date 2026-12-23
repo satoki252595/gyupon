@@ -560,7 +560,7 @@ export function lampsNeeded(s) {
 
 function finishVol(s, vol) {
   s.bestMult = Math.max(s.bestMult, vol.finale ? 1 : vol.mult);
-  const tier = vol.finale || (vol.mult >= 999 && vol.count >= 64) || vol.count >= 96 ? 3 : vol.count >= 24 || vol.mult >= 32 ? 2 : 1;
+  const tier = vol.finale || (vol.mult >= 999 && vol.count >= 68) || vol.count >= 96 ? 3 : vol.count >= 24 || vol.mult >= 32 ? 2 : 1;
   if (!vol.finale && s.mode !== 'tut') {
     if (vol.joins >= 1) s.good++;
     if (vol.joins >= T.streakNeed) { if (s.streak < T.streakMax) s.streak++; s.ev.push({ t: 'streak', n: s.streak }); }
