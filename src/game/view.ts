@@ -6,6 +6,7 @@ import { createBackground, type Background } from '../art/background';
 import { createCast, type Cast } from '../art/cast';
 import { Fx } from '../art/effects';
 import { Guests } from '../art/guests';
+import { Pieces } from '../art/pieces';
 import { FestText } from '../art/text';
 import type { GameRect, Repaints } from '../shell';
 
@@ -37,6 +38,8 @@ export function solveView(r: GameRect, keepH?: number): View {
 export interface Art {
   cast: Cast;
   guests: Guests;
+  /** What stands on the board of the night stages. */
+  pieces: Pieces;
   text: FestText;
   fx: Fx;
   /** The plaza. */
@@ -63,12 +66,14 @@ export class Paints {
       this.scale = scale;
       const cast = createCast(scale);
       const guests = new Guests(scale);
+      const pieces = new Pieces(scale);
       const text = new FestText(scale);
-      for (const n of ['cast-small', 'cast-big', 'guests', 'text']) this.repaints.release(n);
-      for (const a of [...cast.atlases, guests.atlas, text.atlas]) this.repaints.adopt(a);
+      for (const n of ['cast-small', 'cast-big', 'guests', 'pieces', 'text']) this.repaints.release(n);
+      for (const a of [...cast.atlases, guests.atlas, pieces.atlas, text.atlas]) this.repaints.adopt(a);
       cast.prewarm();
       guests.prewarm();
-      this.art = { ...this.art, cast, guests, text, fx: this.fx };
+      pieces.prewarm();
+      this.art = { ...this.art, cast, guests, pieces, text, fx: this.fx };
       this.bgKey = '';
     }
     const key = `${Math.round(v.fullW)}x${Math.round(v.fullH)}@${scale.toFixed(2)}:${Math.round(horizon)}`;

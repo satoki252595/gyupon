@@ -2,13 +2,14 @@
  * screens: title, menu and result. The pictures are drawn on the canvas, the buttons are real
  * buttons over it (large, focusable, never cut off by the home bar).
  */
-import { CAST } from '../art/cast';
 import { drawRope, sunburst } from '../art/effects';
 import { GAME } from '../shell';
-import { goalLeft, RANKS, type Mode, type State } from '../sim/rules';
+import { goalLeft, RANKS, type Goal, type StageMode, type State } from '../sim/rules';
 import { fmt } from './hud';
-import { starsOf, type SaveData } from './save';
+import { goalShare, stagePic } from './stage-pics';
+import { nameOf, starRopes, starsOf, tipOf } from './stages';
 import type { Art, View } from './view';
+import { TIP_SIZE } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 type P2 = readonly [number, number];
@@ -34,9 +35,9 @@ const CSS = `
 .gy-big{font-size:28px;min-height:68px;width:100%;max-width:330px}
 .gy-blue{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.3)) center 5px/calc(100% - 30px) 9px no-repeat,linear-gradient(#7fd4ff,#3a7bf0);text-shadow:0 2px 0 #1c3b8c,1px 1px 0 #1c3b8c,-1px 1px 0 #1c3b8c;box-shadow:0 0 0 3px #fff,0 6px 0 2px #1d2f78;font-size:19px;flex:1}
 .gy-blue:active{box-shadow:0 0 0 3px #fff,0 2px 0 2px #1d2f78}
-.gy-stage{flex:1;flex-direction:column;gap:3px;border-radius:22px;min-height:84px;padding:12px 4px 9px;font-size:20px}
-.gy-stage small{font-size:13px;letter-spacing:0;text-shadow:none;color:#fff}
-.gy-stage b{font-size:17px;letter-spacing:.04em;color:#ffe23f;text-shadow:0 1px 0 #1c3b8c}
+.gy-way{min-height:60px;font-size:22px;border-radius:26px;padding:10px 18px}
+.gy-way small{font-size:14px;letter-spacing:0;text-shadow:none;color:#fff}
+.gy-way b{font-size:16px;color:#ffe23f;text-shadow:0 1px 0 #1c3b8c}
 .gy-new{outline:4px solid #ffe23f;outline-offset:4px;animation:gy-in .28s backwards,gy-glow 1.1s ease-in-out .3s infinite}
 .gy-plain{background:rgba(24,12,60,.72);text-shadow:none;box-shadow:0 0 0 2px rgba(255,255,255,.5) inset;font-size:14px;white-space:nowrap;min-height:46px;padding:8px 6px;flex:1}
 .gy-plain:active{box-shadow:0 0 0 2px #fff inset}
@@ -45,7 +46,7 @@ const CSS = `
 @keyframes gy-in{from{transform:scale(.6);opacity:0}}
 @keyframes gy-glow{50%{outline-color:#fff;outline-offset:7px}}
 html.gs-frozen .gy-btn{animation:none!important}
-@media (max-height:600px){.gy-big{min-height:60px;font-size:26px}.gy-stage{min-height:74px;padding-top:9px}.gy-ui{gap:11px}.gs-overlay.gs-start-gate .gs-label{margin-bottom:54px}}
+@media (max-height:600px){.gy-big{min-height:60px;font-size:26px}.gy-ui{gap:11px}.gs-overlay.gs-start-gate .gs-label{margin-bottom:54px}}
 @media (max-width:340px){.gy-row{gap:9px}.gy-blue{font-size:17px}.gy-plain{font-size:13px;padding:8px 6px}}
 @media (prefers-reduced-motion:reduce){.gy-btn,.gy-new{animation:none}}
 `;
@@ -163,20 +164,21 @@ export function drawMenu(ctx: Ctx, a: Art, v: View, t: number, best: number, fre
 }
 
 // ------------------------------------------------------------ the result
-export interface ResultInfo { best: number; newBest: boolean }
-const NAMES: Record<string, string> = { s1: 'その1', s2: 'その2', s3: 'その3' };
+export interface ResultInfo { best: number; newBest: boolean; /** Way of the shrine at the start. */ way?: number }
+/** What the goal of a stage counts, as said on the result. */
+const UNIT: Partial<Record<Goal['type'], string>> = { pop: 'ひき', wake: 'ひき', parade: 'ひき', giant: 'ひき', balloon: 'こ', light: 'こ' };
 
 export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo, age: number, free: number): void {
   const W = v.fullW, H = v.fullH, top = v.oy / v.k;
   const { text, cast, fx } = a;
-  const run = s.mode === 'run';
+  const run = s.mode === 'run', mode = s.mode as StageMode;
   wash(ctx, a, age);
   ctx.fillStyle = 'rgba(16,6,44,.5)'; ctx.fillRect(0, 0, W, H);
   fx.drawSky(ctx, 0);
   const room = H - top - free, at = (u: number): number => top + room * u;
   const f = Math.min(1.15, room / 400);
   const goal = s.cfg.goal, left = goalLeft(s);
-  const near = !s.win && goal && (goal.type === 'pop' ? left <= goal.n * 0.12 : left === 1);
+  const near = !s.win && goal && (goal.n > 12 ? left <= goal.n * 0.12 : left === 1 && goal.n > 1);
   const happy = s.win;
   text.draw(ctx, run ? 'おしまい！' : s.win ? 'クリア！' : near ? 'おしい！' : 'ざんねん…', W / 2, at(0.1), 50 * f, { style: happy ? 'gold' : 'sky', age, t: age, wave: happy ? 3 : 0, maxW: W - 130 });
 
@@ -184,7 +186,7 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
   const r = 27 * f, cy = at(run ? 0.88 : 0.885);
   if (run) {
     ctx.save(); ctx.translate(W / 2, at(0.31)); ctx.globalAlpha = 0.45; sunburst(ctx, 300 * f, age * 0.4, false); ctx.restore(); ctx.globalAlpha = 1;
-    text.draw(ctx, fmt(s.score * e), W / 2, at(0.31), 62 * f * (1 + Math.sin(k * Math.PI) * 0.12), { style: 'white', maxW: W - 40 });
+    text.draw(ctx, fmt(s.score * e), W / 2, at(0.31), 62 * f * (1 + Math.sin(k * Math.PI) * 0.12), { style: 'white', fix: Math.min(66, 62 * f), maxW: W - 40 });
     let q = 0;
     while (q + 1 < RANKS.length && s.score >= RANKS[q + 1]![0]) q++;
     if (age > 0.35) {
@@ -197,22 +199,23 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
       lines.forEach(([l, st], i) => text.draw(ctx, l, W / 2, at(0.585 + i * 0.075), (st === 'gold' ? 27 : 18) * Math.max(0.9, f), { style: st, maxW: W - 36 }));
     }
   } else {
-    const n = goal!.n, done = n - left;
-    const what = goal!.type === 'pop' ? 'ひき' : goal!.type === 'bell' ? 'すず' : 'おおもの';
-    text.draw(ctx, NAMES[s.mode]!, W / 2, at(0.235), 22, { style: 'dim' });
+    const n = goal!.n, done = n - left, unit = UNIT[goal!.type] ?? 'かい';
+    text.draw(ctx, nameOf(mode), W / 2, at(0.235), 22, { style: 'white', maxW: W - 60 });
     if (s.win) {
       const st = starsOf(s);
       for (let i = 0; i < 3; i++) star(ctx, W / 2 + (i - 1) * 78 * f, at(0.375) + (i === 1 ? -9 : 6), (i === 1 ? 37 : 31) * f * pop(age - 0.25 - i * 0.16), i < st, age);
       text.draw(ctx, fmt(s.score * e), W / 2, at(0.555), 40 * f, { style: 'white', maxW: W - 60 });
-      if (st < 3) text.draw(ctx, `なわを ${st === 1 ? 3 : 4}ほん のこすと ★${st + 1}`, W / 2, at(0.665), 18, { style: 'white', maxW: W - 40 });
+      if (st < 3) text.draw(ctx, `なわを ${starRopes(mode)[st - 1]}ほん のこすと ★${st + 1}`, W / 2, at(0.665), 18, { style: 'white', maxW: W - 40 });
     } else {
-      text.draw(ctx, goal!.type === 'pop' ? `あと ${left}ひき` : `${what} あと ${left}`, W / 2, at(0.36), 50 * f, { style: 'gold', age, maxW: W - 50 });
-      const bw = W - 90;
-      ctx.fillStyle = 'rgba(16,8,44,.8)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(45, at(0.5) - 12, bw, 24, 12); ctx.fill(); ctx.stroke();
-      const w = Math.max(20, (bw - 8) * (done / n) * e);
-      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(49, at(0.5) - 8, w, 16, 8); ctx.fill();
-      text.draw(ctx, `${done} / ${n}`, W / 2, at(0.6), 24, { style: 'white' });
-      text.draw(ctx, s.loopsLeft <= 0 ? 'なわを つかいきった' : 'じかん ぎれ', W / 2, at(0.675), 21, { style: 'white' });
+      // how much was missing, and one thing to do about it
+      text.draw(ctx, goal!.type === 'carry' ? 'もう すこし！' : `あと ${left}${unit}`, W / 2, at(0.335), 44 * f, { style: 'gold', age, maxW: W - 50 });
+      const bw = W - 110, by = at(0.44), u = goal!.type === 'carry' ? goalShare(s, info.way ?? 1) : done / n;
+      ctx.fillStyle = 'rgba(16,8,44,.8)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(55, by - 10, bw, 20, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(59, by - 6, Math.max(12, (bw - 8) * u * e), 12, 6); ctx.fill();
+      const cw = Math.min(330, W - 24), ch = 104, y0 = at(0.51);
+      ctx.fillStyle = 'rgba(43,20,84,.94)'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.roundRect((W - cw) / 2, y0, cw, ch, 24); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.translate(W / 2, y0 + 39); stagePic(a, mode)(ctx, age); ctx.restore();
+      text.draw(ctx, tipOf(mode), W / 2, y0 + 82, TIP_SIZE, { style: 'white', maxW: cw - 20 });
     }
   }
   const n = 4;
@@ -222,7 +225,6 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
     cast.draw(ctx, i, happy ? (h > 0.4 ? 'fly' : 'idle') : i === Math.floor(age / 1.3) % 4 ? 'wow' : 'dizzy', x, cy - h * r * 0.6, r, age, { phase: i, sx: 1 - (h - 0.4) * 0.08, sy: 1 + (h - 0.4) * 0.1 });
   }
   fx.drawGround(ctx, 0);
-  void CAST;
 }
 const pop = (t: number): number => { const u = Math.max(0, Math.min(1, t / 0.22)); return u * (2 - u) + Math.sin(u * Math.PI) * 0.3; };
 
@@ -241,10 +243,4 @@ function star(ctx: Ctx, x: number, y: number, r: number, on: boolean, t: number)
   g.addColorStop(0, on ? '#fff6a8' : '#3a2a68'); g.addColorStop(1, on ? '#ffac1f' : '#2c1e54');
   ctx.fillStyle = g; ctx.fill();
   ctx.restore();
-}
-
-export const STAGE_TEXT: Record<Exclude<Mode, 'tut' | 'run'>, string> = { s1: '110ひき', s2: 'すず 3かい', s3: 'おおもの 4' };
-/** The stage a player should try next, or null when all are cleared. */
-export function nextStage(d: SaveData): Mode | null {
-  return (['s1', 's2', 's3'] as const).find((m) => !d.stages[m]?.stars) ?? null;
 }

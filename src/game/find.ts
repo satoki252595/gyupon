@@ -2,16 +2,16 @@
 import { candidates } from '../sim/players';
 import { forecast } from '../sim/forecast';
 import { circle, preview, type Point, type State } from '../sim/rules';
-import { findHint, fromThumb } from './guide';
+import { findHint, fromThumb, progressOf } from './guide';
 
 export function findLoop(s: State, what: string): Point[] | null {
   if (what === 'shot') return findHint(s);
-  if (what === 'giant' || what === 'bank' || what === 'best') {
+  if (what === 'giant' || what === 'bank' || what === 'best' || what === 'goal') {
     let best: Point[] | null = null, top = 0;
     for (const c of candidates(s) as unknown as { hull: Point[] }[]) {
       const f = forecast(s, preview(s, c.hull));
       if (!f) continue;
-      const v = what === 'giant' ? (f.giant ? f.mult * (f.bankedGiant ? 20 : 1) : 0) : what === 'bank' ? (f.paths[0]!.walls.length ? f.mult : 0) : f.mult;
+      const v = what === 'goal' ? (progressOf(f.after) - progressOf(s)) * 1000 + f.pals * 5 + (f.paths[0]!.walls.length ? 2 : 0) : what === 'giant' ? (f.giant ? f.mult * (f.bankedGiant ? 20 : 1) : 0) : what === 'bank' ? (f.paths[0]!.walls.length ? f.mult : 0) : f.mult;
       if (v > top) { top = v; best = c.hull; }
     }
     return best && fromThumb(best);

@@ -5,8 +5,9 @@ import { act, createGame, LESSONS, perimeter, preview, step, type Point, type St
 import { findLoop } from './find';
 import { HudState, type Part } from './hud';
 import { easyHint, fromThumb, lessonHint, partOf, placeBadge } from './guide';
+import { STAGE_ORDER, starsOf } from './stages';
 import { createSave } from '../shell/save';
-import { packState, saveOptions, starsOf, unpackState } from './save';
+import { packState, saveOptions, unpackState } from './save';
 import { titleLines } from './screens';
 import { Shouts, type Shout } from './shouts';
 import { solveView } from './view';
@@ -75,27 +76,43 @@ describe('practice', () => {
 });
 
 describe('the drawn path', () => {
-  it('tells what will happen while everybody stands still', () => {
-    let right = 0, all = 0;
-    for (let seed = 1; seed <= 25; seed++) {
-      const s = createGame(seed, 'tut', { W: 375, H: 666 });
-      Object.assign(s, { walkers: createGame(seed, 's1', { W: 375, H: 666 }).walkers }); // practice rules: nobody walks
-      for (const c of (candidates(s) as unknown as { hull: Point[]; odds: { c: number }[] }[]).filter((q) => q.odds[0]!.c === 0).slice(0, 3)) {
-        const t = createGame(seed, 'tut', { W: 375, H: 666 });
-        t.walkers = s.walkers.map((w) => ({ ...w }));
-        const f = forecast(t, preview(t, c.hull));
-        if (!f) continue;
-        draw(t, c.hull);
-        const end = run(t, 300).find((e) => e.t === 'volley');
-        if (!end) continue;
+  it('200 shots on a standing herd end where it says, with the multiplier it says', () => {
+    let all = 0, pieces = 0;
+    for (let seed = 1; all < 200; seed++) {
+      const mode = STAGE_ORDER[seed % STAGE_ORDER.length]!;
+      const make = (): State => {
+        const s = createGame(seed, mode, { W: 375, H: [549, 666, 740][seed % 3]! });
+        run(s, 200); // events have come, pieces swing
+        // from here on nobody walks, nobody new comes
+        s.spawnT = 99; s.evIdx = 99; s.cfg = { ...s.cfg, colorsLater: undefined, goal: undefined, time: 999 };
+        for (const w of s.walkers) { w.vx = w.vy = 0; w.par = 0; }
+        for (const t of s.thorns) t.vx = t.vy = 0;
+        return s;
+      };
+      const pick = candidates(make()) as unknown as { hull: Point[] }[];
+      for (const c of pick.filter((_, i) => i % Math.max(1, Math.floor(pick.length / 8)) === 0).slice(0, 8)) {
+        const t = make();
+        act(t, { type: 'down', x: c.hull[0]![0], y: c.hull[0]![1] });
+        const pv = preview(t, c.hull), f = forecast(t, pv);
+        if (!f || t.phase !== 'play') continue;
+        // the loop closes: the same creatures as in the preview fly
+        t.path = c.hull.slice(); t.len = 200;
+        act(t, { type: 'up' });
+        const still = new Map(t.walkers.map((w) => [w.id, [w.x, w.y] as const]));
+        const lands: Point[] = [];
+        let mult = 0;
+        for (let i = 0; i < 700 && !mult; i++) {
+          for (const w of t.walkers) { const q = still.get(w.id); if (q) [w.x, w.y] = q; w.vx = w.vy = 0; w.dizzy = 9; }
+          for (const e of step(t)) { if (e.t === 'land') lands.push([e.x, e.y]); if (e.t === 'volley') mult = e.mult; }
+        }
         all++;
-        // one friend more or less is a near miss, not a broken promise
-        if (end.mult >= f.mult * 0.5 && end.mult <= f.mult * 2) right++;
+        pieces += Number(f.marks.some((m) => m.id < 0));
+        expect(f.mult, `${mode} seed ${seed}`).toBe(mult);
+        for (const p of f.paths) expect(Math.min(...lands.map((l) => Math.hypot(l[0] - p.end[0], l[1] - p.end[1]))), `${mode} seed ${seed}`).toBeLessThan(1);
       }
     }
-    expect(all).toBeGreaterThan(20);
-    expect(right / all).toBeGreaterThan(0.85);
-  });
+    expect(pieces).toBeGreaterThan(40);
+  }, 30_000);
 });
 
 describe('badge and ghost finger', () => {
@@ -187,7 +204,7 @@ describe('the strip', () => {
     s.lamps = 1;
     tick(h, s, 1);
     expect(h.there.streak).toBe(1);
-    Object.assign(s, { lamps: 3, fevers: 1, fever: 0 });
+    Object.assign(s, { lamps: 0, fevers: 1, fever: 0 }); // the next row waits for its first light
     tick(h, s, 1);
     expect(h.there.streak).toBe(0);
   });

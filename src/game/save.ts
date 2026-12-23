@@ -7,6 +7,10 @@ export interface StageRecord {
   /** 0 = not cleared yet. */
   stars: number;
   best: number;
+  /** Losses since it was last cleared. */
+  lost?: number;
+  /** Its card was shown. */
+  met?: boolean;
 }
 export interface SaveData {
   /** Best festival score. */
@@ -54,6 +58,3 @@ export function packState(s: State): State {
 export function unpackState(s: State): State {
   return { ...(JSON.parse(JSON.stringify(s)) as State), cfg: STAGES[s.mode] };
 }
-
-/** Stars of a cleared stage: loops left over. */
-export const starsOf = (s: State): number => (s.win ? 1 + Number(s.loopsLeft >= 3) + Number(s.loopsLeft >= 4) : 0);

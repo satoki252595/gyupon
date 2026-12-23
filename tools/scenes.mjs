@@ -79,6 +79,8 @@ const CARDS = {
 
 const taught = { taught: true, good: 5, runs: 1, seen: { rope: true, streak: true, store: true, fever: true } };
 const novice = { taught: true };
+const NIGHTS = [1, 2, 3].flatMap((n) => [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `n${n}_${k}`));
+const known = { ...taught, good: 9, stages: Object.fromEntries(NIGHTS.map((m) => [m, { stars: 0, best: 0, met: true }])) };
 export const scenes = [
   { label: '01-title', play: false },
   { label: '02-lesson1', stage: 4, setup: async (p) => { await step(p, 110); } },
@@ -119,5 +121,17 @@ export const scenes = [
   { label: '38-fields-first-hint', data: novice, seed: 8, stage: 0, setup: (p) => step(p, 190) },
   ...Object.entries(CARDS).map(([name, f], i) => ({ label: `${40 + i}-card-${name}`, data: taught, seed: 5, stage: 0, setup: (p) => event(p, f) })),
   { label: '60-plate', data: taught, seed: 5, stage: 0, setup: async (p) => { await event(p, CARDS.tie, 200); await p.evaluate((f) => { const s = window.__dbg.raw(); s.ev.push(new Function('s', `return ${f}`)(s)); }, CARDS.crowd); await step(p, 14); } },
+  ...NIGHTS.map((m, i) => ({ label: `n-${m}`, data: known, seed: 12 + i, stage: 5 + i, setup: async (p) => { await step(p, 116); await draw(p, 'goal', 0.86, 12); await step(p, 5); } })),
+  { label: 'q-intro', data: taught, seed: 5, stage: 5, setup: (p) => step(p, 60) },
+  ...['n1_1', 'n1_6', 'n1_8', 'n2_1', 'n2_2', 'n2_8', 'n3_1', 'n3_8'].map((m) => ({ label: `q-card-${m}`, data: taught, seed: 5, stage: 5 + NIGHTS.indexOf(m), setup: (p) => step(p, 150) })),
+  { label: 'q-help', data: { ...taught, stages: { n1_1: { stars: 0, best: 0, met: true, lost: 2 } } }, seed: 5, stage: 5, setup: (p) => step(p, 140) },
+  { label: 'q-paid', data: taught, seed: 5, stage: 0, setup: async (p) => { await strict(p); await draw(p, 'best'); await up(p); await p.evaluate(() => { const d = window.__dbg; for (let i = 0; i < 200 && !d.state().paying; i++) d.step(1); d.step(12); }); } },
+  { label: 'q-lamps7', data: taught, seed: 5, stage: 0, setup: async (p) => { await step(p, 30); await p.evaluate(() => window.__dbg.poke({ fevers: 1, lamps: 5, streak: 2 })); await step(p, 40); } },
+  { label: 'q-lamps12', data: taught, seed: 5, stage: 0, setup: async (p) => { await step(p, 30); await p.evaluate(() => window.__dbg.poke({ fevers: 2, lamps: 8, streak: 3 })); await step(p, 40); } },
+  { label: 'q-lost', data: { ...known, stages: { n1_6: { stars: 0, best: 0, lost: 6, met: true } } }, seed: 5, stage: 10, setup: async (p) => { await step(p, 60); await p.evaluate(() => window.__dbg.poke({ loopsLeft: 0 })); await step(p, 400); } },
+  { label: 'q-won', data: known, seed: 5, stage: 12, setup: async (p) => { await bot(p, 'planner', 7000, 's.phase === "over"'); await step(p, 120); } },
+  { label: 'q-bow', data: known, seed: 5, stage: 12, setup: async (p) => { await bot(p, 'planner', 7000, 's.finaleShot'); await step(p, 150); } },
+  { label: 'q-map-new', data: taught, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('map')); await step(p, 40); } },
+  ...[[9, 'mid'], [17, 'night2'], [25, 'night3']].map(([n, name]) => ({ label: `q-map-${name}`, data: { ...taught, stages: Object.fromEntries(['s1', 's2', 's3', ...NIGHTS].slice(0, n).map((m, i) => [m, { stars: 1 + (i % 3), best: 900 }])) }, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('map')); await step(p, 40); } })),
   { label: '29-lantern-late', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.t > 58 && !s.flyers.length'); await step(p, 20); } },
 ];

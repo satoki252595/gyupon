@@ -5,9 +5,10 @@
  * time, with one line of words. Later they show only while they have something to say.
  */
 import { sunburst } from '../art/effects';
-import { goalLeft, LESSONS, T, type State } from '../sim/rules';
+import { goalLeft, lampsNeeded, LESSONS, T, type State } from '../sim/rules';
+import { goalIcon, goalShare } from './stage-pics';
 import { W, type Art } from './view';
-import { HELLO, HELLO_SIZE, LESSON_TEXT } from './words';
+import { HELLO, HELLO_SIZE, LESSON_TEXT, PAID } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -15,7 +16,11 @@ export const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 export type Part = 'rope' | 'streak' | 'store' | 'fever';
 export type Seen = Partial<Record<Part, boolean>>;
-type BeatName = 'streak' | 'rope' | 'store' | 'score';
+type BeatName = 'streak' | 'rope' | 'store';
+/** The points of one shot: they rise where it ended and fly into the score. */
+interface Pay { n: number; x: number; y: number; t: number }
+const PAY = { hold: 0.32, fly: 0.34 };
+
 interface Mote { x: number; y: number; bx: number; by: number; t: number; life: number; coil: boolean }
 
 /** Where the bubble of a newcomer points. */
@@ -27,11 +32,19 @@ const COUNT_TIME = 1.8;
 const ease = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * (2 - v); };
 
 export class HudState {
-  /** The score on screen runs after the real one. */
+  /** The score on screen runs after `due`: what the shots have paid in so far. */
   shown = 0;
+  private due = 0;
+  pays: Pay[] = [];
+  /** 1 when points have just arrived, falling to 0. */
+  bump = 0;
+  /** Way of the shrine at the start of a stage. */
+  way = 1;
+  /** The points have reached the score. */
+  onPaid: () => void = () => undefined;
   /** Where the bell flew off, and when. */
   bellFrom: [number, number, number] | null = null;
-  private readonly beats: Record<BeatName, number> = { streak: 0, rope: 0, store: 0, score: 0 };
+  private readonly beats: Record<BeatName, number> = { streak: 0, rope: 0, store: 0 };
   /** 0 hidden .. 1 there. */
   readonly there: Record<'rope' | 'streak' | 'store', number> = { rope: 0, streak: 0, store: 0 };
   lantern = { x: HOME.x, y: HOME.y, k: 0.7, burst: -1 };
@@ -61,7 +74,9 @@ export class HudState {
   }
 
   reset(s: State): void {
-    this.shown = s.score;
+    this.shown = this.due = s.score;
+    const m = s.props.find((p) => p.t === 'mikoshi'), h = s.props.find((p) => p.t === 'shrine');
+    this.way = m && h ? Math.max(1, Math.hypot(m.x - h.x, m.y - h.y) - h.r) : 1;
     this.mult = s.finaleMult;
     if (s.phase === 'finale') this.finale();
   }
@@ -112,7 +127,16 @@ export class HudState {
       this.gain = { n: this.held, t: -0.62 };
     });
   }
+  /** A shot is over: `n` points leave x, y for the score. */
+  pay(n: number, x: number, y: number, H = 540): void {
+    if (n <= 0) return;
+    const last = this.pays.at(-1);
+    if (last && last.t < 0.12) { last.n += n; return; } // twins land together
+    this.pays.push({ n, x: Math.max(70, Math.min(W - 70, x)), y: Math.max(170, Math.min(H - 40, y + 46)), t: 0 }); // under the ×N, which stands above the flyer
+  }
   finale(): void {
+    this.shown = this.due += this.pays.reduce((n, p) => n + p.n, 0);
+    this.pays = [];
     this.stage = 'centre';
     this.there.store = 1;
     this.held = 0;
@@ -150,10 +174,6 @@ export class HudState {
     const u = this.landed / 0.3;
     return this.landed < 0 || u >= 1 ? 1 : 1 + 0.25 * Math.sin(Math.PI * (1 - (1 - u) ** 2));
   }
-  /** Before the first fever ends its own row of lanterns hangs on the strip. */
-  static early(s: State): boolean {
-    return s.mode === 'run' && (s.fevers === 0 ? s.lamps > 0 : s.fevers === 1 && s.fever > 0);
-  }
   get multShown(): number {
     return Math.round(this.mult);
   }
@@ -164,11 +184,17 @@ export class HudState {
 
   /** `talk`: a card is on screen, newcomers wait. */
   update(s: State, dt: number, talk = false): void {
-    const gap = s.score - this.shown;
-    if (gap > 0 && !this.count) {
-      this.shown = gap < 2 ? s.score : this.shown + gap * (1 - Math.pow(0.0015, dt));
-      this.beats.score = Math.min(1, this.beats.score + dt * 6);
+    for (const p of this.pays) {
+      p.t += dt;
+      if (p.t < PAY.hold + PAY.fly) continue;
+      this.due += p.n;
+      this.bump = 1;
+      this.onPaid();
     }
+    if (this.pays.length) this.pays = this.pays.filter((p) => p.t < PAY.hold + PAY.fly);
+    this.bump *= Math.pow(0.004, dt);
+    const gap = this.due - this.shown;
+    if (gap > 0 && !this.count) this.shown = gap < 2 ? this.due : this.shown + gap * (1 - Math.pow(0.0004, dt));
     // the light arrives
     if (this.held && this.gain.t < 0 && this.gain.t + dt >= 0) { this.held = 0; this.beat('store'); this.onStored(); }
     this.gain.t += dt;
@@ -189,7 +215,7 @@ export class HudState {
     const greet = this.hello?.part;
     const want = {
       rope: !!this.seen.rope && (greet === 'rope' || this.ropeT < 0.9),
-      streak: HudState.early(s) || (!!this.seen.streak && (greet === 'streak' || s.streak > 0 || s.fever > 0)),
+      streak: s.mode === 'run' && (s.lamps > 0 || s.fever > 0 || greet === 'streak'),
       store: this.stage !== 'strip' || (s.mode === 'run' && !!this.seen.store),
     };
     for (const k of ['rope', 'streak', 'store'] as const) this.there[k] = Math.max(0, Math.min(1, this.there[k] + (want[k] ? dt * 4.5 : -dt * 4)));
@@ -224,15 +250,15 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
   const fin = s.phase !== 'play';
   const run = s.mode === 'run';
   if (!fin) {
-    text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + Math.min(0.16, h.of('score') * 0.16)), { style: 'white', align: 'left', maxW: run ? 132 : 220 });
+    text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + h.bump * 0.24), { style: h.bump > 0.35 ? 'gold' : 'white', fix: 33, align: 'left', maxW: (run ? 132 : 220) * (1 + h.bump * 0.2) });
 
     if (run) {
       popped(ctx, 60, 71, h.there.streak, () => {
-        // on the way to the first fever three lanterns that stay lit, later four that need a streak
-        const early = HudState.early(s) || s.fevers === 0;
-        const all = early ? T.firstLamps : T.feverStreak, lit = early ? s.lamps : Math.min(all, s.streak);
-        if (h.knows('streak') && s.streak > 0) text.draw(ctx, '×' + (1 + s.streak), 38 + all * 22, 72, 24 * (1 + h.of('streak') * 0.35), { style: 'pink', maxW: 40 });
-        for (let i = 0; i < all; i++) light(ctx, a, 25 + i * 22, 71, i < lit, t, i === Math.max(1, lit) - 1 ? h.of('streak') : 0, s.fever > 0);
+        // one row of lanterns on a cord, all the game long: when every one burns, the fever begins
+        const all = lampsNeeded(s), gap = Math.min(22, 92 / (all - 1)), k = Math.min(1, gap / 17 + 0.12), end = 25 + (all - 1) * gap;
+        ctx.strokeStyle = 'rgba(255,248,232,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(14, 62); ctx.quadraticCurveTo((14 + end) / 2, 68, end + 11, 62); ctx.stroke();
+        if (h.knows('streak') && s.streak > 0) text.draw(ctx, '×' + (1 + s.streak), end + 25, 72, 22 * (1 + h.of('streak') * 0.35), { style: 'pink', fix: 24, maxW: 34 });
+        for (let i = 0; i < all; i++) light(ctx, a, 25 + i * gap, 72, i < s.lamps, t, i === Math.max(1, s.lamps) - 1 ? h.of('streak') : 0, s.fever > 0, k);
       });
       popped(ctx, 298, 72, h.there.rope, () => {
         for (let i = 0; i < T.charges; i++) {
@@ -246,19 +272,26 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
       });
     } else {
       // the goal: things to fill, one by one
-      const g = s.cfg.goal!, done = g.n - goalLeft(s);
+      const g = s.cfg.goal!, done = g.n - goalLeft(s), row = g.type === 'bell' || (g.type === 'giant' && g.n <= 4);
       pill(ctx, 14, 57, 208, 30);
-      if (g.type === 'pop') {
-        pill(ctx, 22, 65, 112, 14, 'rgba(255,255,255,.16)');
-        pill(ctx, 22, 65, Math.max(14, 112 * Math.min(1, done / g.n)), 14, '#ffd23f');
-        text.draw(ctx, `あと ${goalLeft(s)}`, 178, 73, 18, { style: 'white', maxW: 82 });
+      if (!row) {
+        // the thing itself, then a bar with one field for each of them
+        const carry = g.type === 'carry', x0 = g.type === 'pop' ? 22 : 52, w = (carry ? 176 : 134) - x0, share = goalShare(s, h.way), n = g.n <= 12 && !carry ? g.n : 1;
+        for (let i = 0; i < n; i++) {
+          const fw = (w - (n - 1) * 2) / n, u = Math.max(0, Math.min(1, share * n - i));
+          pill(ctx, x0 + i * (fw + 2), 65, fw, 14, 'rgba(255,255,255,.18)');
+          if (u > 0.02) pill(ctx, x0 + i * (fw + 2), 65, Math.max(Math.min(fw, 8), fw * u), 14, '#ffd23f');
+        }
+        if (g.type !== 'pop') goalIcon(ctx, a, g, s, 33, 71, t);
+        if (carry) a.pieces.draw(ctx, 'home', 200, 72, 0.46);
+        else text.draw(ctx, `あと ${goalLeft(s)}`, 178, 73, 18, { style: 'white', maxW: 82 });
       } else for (let i = 0; i < g.n; i++) {
         const x = 36 + i * 34, on = i < done;
         if (g.type === 'bell') guests.draw(ctx, on ? 'bell' : 'bell-off', x, 74, on ? 0.56 : 0.46);
         else if (on) cast.draw(ctx, i % 4, 'fly', x, 72, 12.5, t);
         else { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, 72, 11, 0, TAU); ctx.fill(); ctx.stroke(); }
       }
-      if (g.type !== 'pop') text.draw(ctx, `あと ${goalLeft(s)}`, 186, 73, 18, { style: 'white', maxW: 70 });
+      if (row) text.draw(ctx, `あと ${goalLeft(s)}`, 186, 73, 18, { style: 'white', maxW: 70 });
       pill(ctx, 230, 57, 88, 30);
       guests.draw(ctx, 'coil', 250, 72, 0.6);
       text.draw(ctx, '×' + Math.max(0, s.loopsLeft), 288, 73, 22, { style: s.loopsLeft <= 2 ? 'red' : 'white' });
@@ -267,7 +300,7 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
     // time, or the fever running out
     const left = Math.max(0, s.cfg.time - s.t), hot = s.fever > 0;
     pill(ctx, 14, 91, 347, 7, 'rgba(16,8,44,.7)');
-    const u = hot ? s.fever / (run && s.fevers === 1 ? T.firstFeverTime : T.feverTime) : left / s.cfg.time;
+    const u = hot ? s.fever / Math.max(1, s.feverLen) : left / s.cfg.time;
     if (u > 0.01) pill(ctx, 14, 91, Math.max(7, 347 * u), 7, hot ? '#ff6fc0' : left < 10 ? (Math.sin(t * 12) > 0 ? '#ff5a6a' : '#ffb0b0') : '#8ee8ff');
   } else if (s.phase === 'finale' && !s.finaleShot) {
     pill(ctx, 60, 98, 255, 7, 'rgba(16,8,44,.7)');
@@ -276,7 +309,17 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
   if (run || fin) drawLantern(ctx, a, s, h, t);
   if (fin && h.inFinale) text.draw(ctx, fmt(h.shown), W / 2, 124, 48 * h.punch, { style: 'white', fix: 48, maxW: 330 });
   drawMotes(ctx, a, h, d);
+  if (!fin) for (const p of h.pays) pay(ctx, a, p, d);
   if (h.hello && !fin) hello(ctx, a, h.hello.part, h.hello.t + d);
+}
+
+/** 「+1,240」 pops up where the shot ended, waits a breath, and dives into the score. */
+function pay(ctx: Ctx, a: Art, p: Pay, d: number): void {
+  const t = p.t + d, str = '+' + fmt(p.n), size = Math.min(PAID[1], PAID[0] + 5 * Math.log10(Math.max(1, p.n / 30)));
+  const u = Math.max(0, Math.min(1, (t - PAY.hold) / PAY.fly)), e = u * u, v = 1 - e;
+  const born = Math.min(1, t / 0.12), k = (born * (2 - born) + Math.sin(born * Math.PI) * 0.25) * (1 - e * 0.42);
+  const y0 = p.y - 6 - Math.min(1, t / PAY.hold) * 12, x = v * v * p.x + 2 * v * e * 40 + e * e * 62, y = v * v * y0 + 2 * v * e * (y0 * 0.45) + e * e * 32;
+  a.text.draw(ctx, str, x, y, size * k, { style: 'gold', fix: size, maxW: 220 });
 }
 
 /** The star of the run: it hangs in the middle, swells and brightens with every great shot. */
@@ -356,13 +399,13 @@ function hello(ctx: Ctx, a: Art, part: 'rope' | 'streak' | 'store', age: number)
   });
 }
 
-/** One of the four lights on the way to the fever. */
-function light(ctx: Ctx, a: Art, x: number, y: number, on: boolean, t: number, beat: number, fever: boolean): void {
-  if (on || fever) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.drawImage(a.fx.glows[4]!, x - 20, y - 20, 40, 40); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
-  const r = 8.5 * (1 + beat * 0.5 + (fever ? Math.sin(t * 14 + x) * 0.1 : 0));
+/** One of the lanterns on the way to the fever; `k`: smaller when there are many. */
+function light(ctx: Ctx, a: Art, x: number, y: number, on: boolean, t: number, beat: number, fever: boolean, k = 1): void {
+  if (on || fever) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.drawImage(a.fx.glows[4]!, x - 20 * k, y - 20 * k, 40 * k, 40 * k); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  const r = 8.5 * k * (1 + beat * 0.5 + (fever ? Math.sin(t * 14 + x) * 0.1 : 0));
   ctx.fillStyle = on || fever ? '#ff5c9c' : 'rgba(255,255,255,.16)';
   ctx.strokeStyle = on || fever ? '#fff' : 'rgba(255,255,255,.35)';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.4 * Math.max(0.7, k);
   ctx.beginPath(); ctx.ellipse(x, y, r, r * 1.12, 0, 0, TAU); ctx.fill(); ctx.stroke();
   if (on || fever) { ctx.fillStyle = 'rgba(255,240,190,.9)'; ctx.beginPath(); ctx.ellipse(x - 1, y, r * 0.45, r * 0.6, 0, 0, TAU); ctx.fill(); }
 }

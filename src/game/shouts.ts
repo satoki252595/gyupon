@@ -5,13 +5,15 @@
  * A shout with a picture is a card: a title, a small drawing of the reason, one line of advice.
  */
 import type { FestText, TextStyle } from '../art/text';
-import { CARD_SUB, CARD_W, subSize } from './words';
+import { CARD_SUB, CARD_W, NAME_SIZE, subSize } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 export interface Shout {
   str: string;
   /** A second, smaller line. */
   sub?: string;
+  /** A small line above it. */
+  over?: string;
   size: number;
   style: TextStyle;
   /** 1 small talk, 2 result of a loop, 3 event, 4 turning point, 5 the end. */
@@ -137,6 +139,7 @@ export class Shouts {
     } else {
       const wave = s.size > 40 ? 3 : 0;
       text.draw(ctx, s.str, W / 2, s.y, s.size, { style: s.style, age, t: time, wave, maxW: W - 30 });
+      if (s.over) text.draw(ctx, s.over, W / 2, s.y - s.size * 0.5 - 22, NAME_SIZE, { style: 'white', age, t: time, maxW: W - 60 });
       if (s.sub) text.draw(ctx, s.sub, W / 2, s.y + s.size * 0.5 + 24, subSize(s.size), { style: 'white', age: age - 0.08, t: time, maxW: W - 36 });
     }
     ctx.globalAlpha = 1;

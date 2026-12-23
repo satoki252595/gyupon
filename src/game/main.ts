@@ -5,20 +5,25 @@
 import manifest from '../audio/manifest.json';
 import { bootGame, GAME, type App, type AudioManifest, type FrameInfo, type Game, type GameRect, type LocalPoint, type PointerHandlers } from '../shell';
 import { makeBot } from '../sim/players';
-import { CORE_ID, createGame, goalLeft, STAGES, type Command, type Mode, type State } from '../sim/rules';
+import { makeBot as makeStageBot } from '../sim/stage-players';
+import { CORE_ID, createGame, goalLeft, type Command, type Mode, type StageMode, type State } from '../sim/rules';
 import { findLoop } from './find';
 import { Play, type Host } from './play';
-import { packState, saveOptions, starsOf, unpackState, type SaveData } from './save';
+import { Path } from './path';
+import { packState, saveOptions, unpackState, type SaveData } from './save';
 import { Prepaint } from './prepaint';
 import * as screens from './screens';
+import { Rehearsal } from './rehearse';
 import { Sounds } from './sound';
+import { after, helpRopes, isStage, PASS_AFTER, STAGE_ORDER, starsOf, starSum } from './stages';
 import { Paints, solveView, W, type View } from './view';
-import { GOAL_SIZE, gameWords, goalText, SHOUTS } from './words';
+import { gameWords, SHOUTS } from './words';
 
-type Screen = 'title' | 'menu' | 'play' | 'result';
+type Screen = 'title' | 'menu' | 'map' | 'play' | 'result';
 /** `__dbg` numbers of the modes. */
-const MODES: Mode[] = ['run', 's1', 's2', 's3', 'tut'];
-const NEXT: Partial<Record<Mode, Mode>> = { s1: 's2', s2: 's3' };
+const MODES: Mode[] = ['run', 's1', 's2', 's3', 'tut', ...STAGE_ORDER.slice(3)];
+
+const isNight = (m: Mode): boolean => /^n\d/.test(m);
 
 class Gyupon implements Game {
   private readonly app: App<SaveData>;
@@ -26,6 +31,8 @@ class Gyupon implements Game {
   private readonly sounds: Sounds;
   private readonly prepaint = new Prepaint(() => gameWords(W));
   private readonly ui: screens.Buttons;
+  private readonly path: Path;
+  private readonly rehearsal: Rehearsal;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly host: Host;
   private rect!: GameRect;
@@ -50,6 +57,7 @@ class Gyupon implements Game {
     this.sounds = new Sounds(app.audio);
     screens.installStyle();
     this.ui = new screens.Buttons(app.viewport.root);
+    this.path = new Path(app.viewport.root);
     const d = app.save.data;
     app.audio.setMusicMuted(!d.music);
     app.audio.setSfxMuted(!d.effects);
@@ -72,6 +80,7 @@ class Gyupon implements Game {
       onOver: (s) => this.finish(s),
       beat: () => (app.audio.music.sounding === 'festival' ? app.audio.now() * (126 / 60) : null),
     };
+    this.rehearsal = new Rehearsal(this.host, () => !this.app.save.data.taught);
     // the back gesture of a browser pauses instead of leaving
     addEventListener('popstate', () => {
       if (this.screen === 'title') return;
@@ -89,6 +98,7 @@ class Gyupon implements Game {
     this.age = 0;
     this.wipe = this.calm ? 9 : 0;
     this.ui.hide();
+    this.path.hide();
     this.app.pauseButton.show(to === 'play');
     this.app.soundButton.show(to !== 'play');
     if (to === 'play') this.app.quality.gap();
@@ -109,15 +119,8 @@ class Gyupon implements Game {
     this.fit();
     this.app.audio.music.play('title');
     this.app.audio.music.setIntensity(0);
-    const next = screens.nextStage(d);
     const open = d.open && d.open.core === CORE_ID ? d.open.s : null;
-    const stage = (m: 's1' | 's2' | 's3', n: number) => {
-      const st = d.stages[m]?.stars ?? 0;
-      return {
-        label: `その${n}`, aria: `その${n} ${screens.STAGE_TEXT[m]}`, cls: `gy-blue gy-stage${m === next && d.runs > 0 ? ' gy-new' : ''}`, onTap: () => this.tapped(() => this.begin(m)),
-        html: `その${n}<small>${screens.STAGE_TEXT[m]}</small><b>${'★'.repeat(st)}${'☆'.repeat(3 - st)}</b>`,
-      };
-    };
+    const stars = starSum(d);
     const toggle = (key: 'music' | 'effects', label: string) => ({
       label: `${label} ${d[key] ? 'あり' : 'なし'}`, cls: 'gy-plain', pressed: d[key],
       onTap: () => {
@@ -132,7 +135,7 @@ class Gyupon implements Game {
       this.ui.show([
         ...(open ? [[{ label: 'つづきから', cls: 'gy-big', onTap: () => this.tapped(() => this.resumeOpen()) }]] : []),
         [{ label: 'まつりへ いく！', cls: open ? 'gy-blue' : 'gy-big', onTap: () => this.tapped(() => this.begin('run')) }],
-        [stage('s1', 1), stage('s2', 2), stage('s3', 3)],
+        [{ label: 'みちゆき', aria: `みちゆき ほし ${stars}`, cls: `gy-blue gy-way${d.runs > 0 && !stars ? ' gy-new' : ''}`, onTap: () => this.tapped(() => this.map()), html: `みちゆき <small>${STAGE_ORDER.length}の ばめん</small> <b>★${stars}</b>` }],
         [{ label: 'れんしゅう', cls: 'gy-plain', onTap: () => this.tapped(() => this.begin('tut')) }, toggle('music', 'おんがく'), toggle('effects', 'おと')],
       ]);
       this.measure();
@@ -140,6 +143,21 @@ class Gyupon implements Game {
     this.menuButtons();
   }
   private menuButtons: () => void = () => undefined;
+  /** The way through the stages; `at`: the lantern to look at first. */
+  private map(at: StageMode | null = null): void {
+    const d = this.app.save.data;
+    this.play = null;
+    this.go('map');
+    this.fit();
+    this.app.audio.music.play('title');
+    this.app.audio.music.setIntensity(0);
+    this.path.show(d, this.view, at, (m) => this.tapped(() => this.begin(m)));
+    const next = this.path.next;
+    this.ui.show([[
+      { label: 'メニュー', cls: 'gy-plain gy-back', onTap: () => this.tapped(() => this.menu()) },
+      ...(next ? [{ label: 'すすむ！', cls: 'gy-big', onTap: () => this.tapped(() => this.begin(next)) }] : []),
+    ]]);
+  }
   /** Height the buttons take, in world units. */
   private measure(): void {
     const rows = [...this.ui.el.children] as HTMLElement[];
@@ -155,10 +173,15 @@ class Gyupon implements Game {
 
   private begin(mode: Mode, seed = (Date.now() ^ (this.seeded++ * 7919)) & 0xffffff): void {
     const v = solveView(this.rect);
-    this.enter(createGame(seed, mode, { W, H: v.H }));
-    if (mode === 'run' || mode === 'tut') return;
-    const g = STAGES[mode].goal!;
-    this.play!.shouts.say({ str: goalText(g.type, g.n), sub: `なわは ${this.play!.s.loopsLeft}ほん`, size: GOAL_SIZE, style: 'gold', prio: 4, life: 1.5, y: v.H * 0.4 });
+    const s = createGame(seed, mode, { W, H: v.H });
+    if (!isStage(mode)) return this.enter(s);
+    // who lost here a few times gets more ropes; they do not count for the stars
+    const r = (this.app.save.data.stages[mode] ??= { stars: 0, best: 0 });
+    s.bonus = helpRopes(r.lost);
+    s.loopsLeft += s.bonus;
+    this.enter(s);
+    this.play!.welcome(mode, !r.met && !r.stars);
+    r.met = true;
   }
 
   private enter(s: State): void {
@@ -188,14 +211,14 @@ class Gyupon implements Game {
 
   private finish(s: State): void {
     const d = this.app.save.data;
-    this.info = { best: d.best, newBest: false };
+    this.info = { best: d.best, newBest: false, way: this.play?.way ?? 1 };
     if (s.mode === 'run') {
       this.info.newBest = s.score > d.best;
       d.best = Math.max(d.best, s.score);
       d.runs++;
     } else {
       const was = d.stages[s.mode] ?? { stars: 0, best: 0 };
-      d.stages[s.mode] = { stars: Math.max(was.stars, starsOf(s)), best: Math.max(was.best, s.score) };
+      d.stages[s.mode] = { ...was, stars: Math.max(was.stars, starsOf(s)), best: Math.max(was.best, s.score), lost: s.win ? 0 : (was.lost ?? 0) + 1 };
     }
     d.open = null;
     this.app.save.write();
@@ -213,16 +236,17 @@ class Gyupon implements Game {
     this.tune = 2.5; // the fanfare has the stage to itself
     this.sounds.play(s.win ? 'win' : 'lose');
     if (s.win && !this.calm) fx.confetti(this.view.fullW, 70);
-    const next = s.win ? NEXT[s.mode] : undefined;
-    const unseen = screens.nextStage(this.app.save.data);
+    const d = this.app.save.data, stage = isStage(s.mode) ? s.mode : null, next = stage && after(stage);
+    const to = (label: string, cls: string, f: () => void) => ({ label, cls, onTap: () => this.tapped(f) });
+    const again = (label: string, cls: string) => to(label, cls, () => this.begin(s.mode));
+    const map = to('みちゆき', 'gy-blue', () => this.map(stage && s.win ? next : stage));
+    // six losses open the next stage as well: nobody stays outside
+    const passed = next && !s.win && (d.stages[stage!]?.lost ?? 0) >= PASS_AFTER;
     this.ui.show([
-      next ? [{ label: 'つぎへ', cls: 'gy-big', onTap: () => this.tapped(() => this.begin(next)) }] : [{ label: 'もういっかい！', cls: 'gy-big', onTap: () => this.tapped(() => this.begin(s.mode)) }],
-      [
-        { label: 'メニュー', cls: 'gy-blue', onTap: () => this.tapped(() => this.menu()) },
-        next ? { label: 'もういっかい', cls: 'gy-blue', onTap: () => this.tapped(() => this.begin(s.mode)) }
-          : s.mode === 'run' && unseen ? { label: `その${unseen[1]}へ`, cls: 'gy-blue', onTap: () => this.tapped(() => this.begin(unseen)) }
-          : { label: 'まつりへ', cls: 'gy-blue', onTap: () => this.tapped(() => this.begin('run')) },
-      ],
+      s.win && next ? [to('つぎへ', 'gy-big', () => this.begin(next))] : [again('もういっかい！', 'gy-big')],
+      s.win && next ? [map, again('もういっかい', 'gy-blue')]
+        : passed ? [map, to('つぎへ すすむ', 'gy-blue', () => this.begin(next))]
+        : [to('メニュー', 'gy-blue', () => this.menu()), map],
     ]);
     this.measure();
   }
@@ -237,6 +261,7 @@ class Gyupon implements Game {
   private fit(): void {
     this.view = solveView(this.rect, this.screen === 'play' ? this.play?.s.H : undefined);
     this.paintAll();
+    this.path.fit(this.view);
   }
   private paintAll(): void {
     this.paints.fit(this.view, this.rect.pixelWidth / this.rect.width, this.view.oy / this.view.k + 104);
@@ -279,14 +304,18 @@ class Gyupon implements Game {
     const a = this.paints.art;
     a.fx.thrift = this.app.quality.slow ? 0.6 : 1;
     // letters are painted while nobody plays; a very quick starter gets the rest in small bites
-    this.prepaint.run(a.text, this.screen === 'play' ? 1 : 4);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    this.prepaint.run(a.text, this.screen === 'play' ? 1 : 4, ctx, this.screen === 'play' ? 3 : 16);
     if (this.screen === 'play' && this.play) this.play.draw(ctx, this.view, px, alpha, info);
     else {
       const k = this.view.k * px, d = this.app.save.data;
+      if (this.screen !== 'result') this.rehearsal.run(ctx, a, this.view, px);
       ctx.setTransform(k, 0, 0, k, 0, 0);
       ctx.globalAlpha = 1;
       if (this.screen === 'title') screens.drawTitle(ctx, a, this.view, info.visualTime + 1, d.best);
       else if (this.screen === 'menu') screens.drawMenu(ctx, a, this.view, this.age + alpha * info.timeScale / 60 + 1, d.best, this.free);
+      else if (this.screen === 'map') this.path.draw(ctx, a, this.view, this.age + (alpha * info.timeScale) / 60 + 1);
       else if (this.play) screens.drawResult(ctx, a, this.view, this.play.s, this.info, this.age, this.free);
     }
     if (this.wipe < 0.3) this.iris(ctx, this.wipe / 0.3);
@@ -366,13 +395,13 @@ class Gyupon implements Game {
   state(): unknown {
     const s = this.play?.s;
     const d = this.app.save.data;
-    const { fx, cast, text, guests } = this.paints.art;
+    const { fx, cast, text, guests, pieces } = this.paints.art;
     return {
       screen: this.screen, core: CORE_ID, best: d.best, taught: d.taught, good: d.good, runs: d.runs, open: !!d.open, stages: d.stages,
-      view: this.view, sparks: fx.count(), prepainted: this.prepaint.ready, letters: text.atlas.painted, letterBytes: text.atlas.bytes, paintBytes: [...cast.atlases, text.atlas, guests.atlas].reduce((n, x) => n + x.bytes, 0),
+      view: this.view, sparks: fx.count(), prepainted: this.prepaint.ready, dropped: this.prepaint.dropped, rehearsed: this.rehearsal.done, letters: text.atlas.painted, letterBytes: text.atlas.bytes, paintBytes: [...cast.atlases, text.atlas, guests.atlas, pieces.atlas].reduce((n, x) => n + x.bytes, 0),
       ...(s ? {
         mode: s.mode, t: s.t, step: s.step, phase: s.phase, win: s.win, score: s.score, pops: s.pops, herd: s.walkers.length, flyers: s.flyers.length, fever: s.fever,
-        ropes: s.ropes, loopsLeft: s.loopsLeft, streak: s.streak, fevers: s.fevers, lamps: s.lamps, shown: Math.round(this.play!.hud.shown), counting: this.play!.hud.counting, card: !!this.play!.shouts.now?.pic, seen: d.seen, cards: d.cards, hello: this.play!.hud.hello?.part ?? null, helping: this.play!.helping, finaleMult: s.finaleMult, bestMult: s.bestMult, lesson: s.lesson, goalLeft: goalLeft(s), drawing: s.drawing,
+        ropes: s.ropes, loopsLeft: s.loopsLeft, streak: s.streak, fevers: s.fevers, lamps: s.lamps, shown: Math.round(this.play!.hud.shown), paying: this.play!.hud.pays.length, stageRopes: s.bonus ?? 0, counting: this.play!.hud.counting, card: !!this.play!.shouts.now?.pic, seen: d.seen, cards: d.cards, hello: this.play!.hud.hello?.part ?? null, helping: this.play!.helping, finaleMult: s.finaleMult, bestMult: s.bestMult, lesson: s.lesson, goalLeft: goalLeft(s), drawing: s.drawing,
         giant: s.giant && { x: s.giant.x, y: s.giant.y, c: s.giant.c }, bell: s.bell && { x: s.bell.x, y: s.bell.y, c: s.bell.c }, H: s.H,
         saying: this.play!.shouts.now?.str ?? null, walkers: s.walkers.map((w) => ({ id: w.id, c: w.c, x: w.x, y: w.y })),
       } : {}),
@@ -382,12 +411,13 @@ class Gyupon implements Game {
     /** Plays by itself at human speed: 'human', 'planner', 'random', 'idle' ... ; no name stops it. */
     bot: (name?: string) => {
       if (!this.play) return false;
-      const b = name ? makeBot(name, this.play.s.seed * 7 + 3) : null;
+      const b = name ? (isNight(this.play.s.mode) ? makeStageBot : makeBot)(name, this.play.s.seed * 7 + 3) : null;
       this.play.bot = b ? (s) => b.tick(s) as Command[] : null;
       return true;
     },
     screen: (name: Screen) => {
       if (name === 'menu') this.menu();
+      if (name === 'map') this.map();
       return this.screen;
     },
     /** Fill the air: about `n` more particles. */

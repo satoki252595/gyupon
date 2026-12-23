@@ -4,12 +4,16 @@
  */
 import { CAST, type Mood } from '../art/cast';
 import { drawMult, drawRope, multTier } from '../art/effects';
+import { BOSS_ART } from '../art/pieces';
 import type { FrameInfo } from '../shell';
 import { forecast, type Forecast } from '../sim/forecast';
-import { act, DT, hasRope, hullAround, inPoly, LESSONS, preview, R, ropeOf, step, T, type Command, type Ev, type Flyer, type Point, type Preview, type State, type Walker } from '../sim/rules';
+import { act, DT, hasRope, hullAround, inPoly, lampsNeeded, LESSONS, preview, R, ropeOf, step, T, type Command, type Ev, type Flyer, type Point, type Preview, type StageMode, type State, type Walker } from '../sim/rules';
+import { Board } from './board';
 import * as guide from './guide';
 import { drawHud, HudState, type Part, type Seen } from './hud';
 import { Shouts, type Shout } from './shouts';
+import { stagePic } from './stage-pics';
+import { lineOf, nameOf, tipOf, titleOf } from './stages';
 import * as words from './words';
 import type { Sound } from './sound';
 import { W, type Art, type View } from './view';
@@ -96,6 +100,7 @@ export class Play {
   private slowK = 1;
   private idle = 0;
   private hint: Point[] | null = null;
+  private search: guide.Search | null = null;
   private hintT = 0;
   private hintFc: Forecast | null = null;
   /** Creatures inside the shown loop: it follows them. */
@@ -103,6 +108,12 @@ export class Play {
   /** Loops in a row that brought nothing; from two on a good loop is shown until one works. */
   private misses = 0;
   private ropes: number;
+  private readonly board = new Board();
+  /** Points already sent to the score. */
+  private paid = 0;
+  /** How near the goal the stage was after the last shot. */
+  private near0 = 0;
+  private drums = 0;
   private lastAt: Point = [W / 2, 300];
   private lastLand: Point = [W / 2, 300];
 
@@ -112,7 +123,10 @@ export class Play {
     this.hud = new HudState(host.seen(), (p) => host.onSeen(p));
     this.hud.onStored = () => host.sound('store');
     this.hud.onTick = (step) => host.sound('tick', { step, gain: 1.2 });
+    this.hud.onPaid = () => host.sound('paid');
     this.ropes = s.ropes;
+    this.paid = s.score;
+    this.near0 = guide.progressOf(s);
     this.shouts.H = s.H;
     this.cam.y = this.camWas.y = s.H / 2;
     host.art().fx.reset();
@@ -124,6 +138,24 @@ export class Play {
   }
   get busy(): boolean {
     return this.s.phase !== 'over';
+  }
+
+  /** The loop the ghost finger shows now. */
+  get shownHint(): Point[] | null {
+    return this.hint;
+  }
+  /** Way of the shrine at the start, for the bar on the result. */
+  get way(): number {
+    return this.hud.way;
+  }
+  private intro: { t: number; f: () => void }[] = [];
+  /** A stage begins: its name, what it asks for and the ropes; then a help, then its one card. */
+  welcome(m: StageMode, first: boolean): void {
+    const { s } = this;
+    this.say({ str: lineOf(m), over: nameOf(m), sub: `なわは ${s.loopsLeft}ほん`, size: words.GOAL_SIZE, style: 'gold', prio: 4, life: 1.7, y: s.H * 0.4 });
+    let t = 1.75;
+    if (s.bonus) { this.intro.push({ t, f: () => { this.host.sound('store'); this.say({ ...words.SHOUTS.help, sub: `+${s.bonus}ほん`, prio: 4, life: 1.2, y: s.H * 0.4 }); } }); t += 1.25; }
+    if (first) this.intro.push({ t, f: () => { this.lastCard = this.time; this.card(titleOf(m), tipOf(m), stagePic(this.host.art(), m), { life: 4.5, prio: 3 }); } });
   }
 
   // ------------------------------------------------------------ commands
@@ -140,7 +172,7 @@ export class Play {
     const { s } = this;
     const dab = c.type === 'up' && s.mode === 'tut' && s.phase === 'play' && s.drawing && !s.spent && s.len < 60;
     act(s, c);
-    if (c.type !== 'down') this.look();
+    if (c.type === 'up') this.pv = this.fc = null; // moves are looked at once per tick
     if (dab && !s.flyers.length && !((s.tutWait ?? 0) > 0)) {
       // a tap is no loop: say so, and let the ghost finger show it from the start
       this.say({ ...words.SHOUTS.finger, plate: true, prio: 2, life: 1.4, y: s.H - 84 });
@@ -200,8 +232,11 @@ export class Play {
     if (this.bot) for (const c of this.bot(s)) this.act(c);
     this.popsNow = 0;
     const phase = s.phase;
-    for (const e of step(s)) this.handle(e);
+    for (const e of step(s)) { this.handle(e); if (e.x !== undefined) this.board.react(s, e); }
+    this.board.update(s, dt);
     if (s.drawing && !s.spent) this.look(); else this.pv = this.fc = null;
+
+    if (this.intro.length && this.time >= this.intro[0]!.t) this.intro.shift()!.f();
 
     // where the action is: words keep away from it
     const f = this.shouts.focus;
@@ -224,7 +259,7 @@ export class Play {
 
     const left = s.cfg.time - s.t;
     const hot = s.fever > 0 || s.phase === 'finale' || (s.mode === 'run' && phase === 'play' && left < 12);
-    host.heat(hot ? 1 : s.mode === 'run' && s.fevers === 0 ? s.lamps * 0.3 : 0);
+    host.heat(hot ? 1 : s.mode === 'run' ? Math.round((s.lamps / lampsNeeded(s)) * 9) / 10 : 0);
     if ((s.fever > 0 || (s.phase === 'finale' && s.finaleShot)) && Math.floor(this.time * 2.2) !== Math.floor((this.time - dt) * 2.2))
       fx.rocket(fx.rnd(30, W - 30), 130, fx.rnd(-10, 70), Math.floor(fx.rnd(0, 5)), fx.rnd(0.5, 0.9), fx.rnd(0, 1) < 0.25 ? 'heart' : 'ball');
   }
@@ -318,8 +353,9 @@ export class Play {
     const { s, host } = this;
     const tut = s.mode === 'tut', stay = this.helping && !tut;
     const drawing = s.drawing && !s.spent;
+    if (s.phase !== 'play') this.search = null;
     const quiet = (drawing && !stay) || s.flyers.length > 0 || s.phase !== 'play' || (s.tutWait ?? 0) > 0 || !hasRope(s);
-    if (quiet) { this.idle = Math.min(this.idle, 0.3); this.hint = null; return; }
+    if (quiet) { this.idle = Math.min(this.idle, 0.3); this.hint = null; this.search = null; return; }
     this.idle += dt;
     const need = host.good() < 3;
     const wait = stay ? 0.45 : tut ? 0.5 : s.first && need ? 0.9 : need ? 2.4 : s.shots === 0 ? 4 : 7;
@@ -328,8 +364,18 @@ export class Play {
     this.hintT += dt;
     if (!this.hint || (this.hintT > 3.1 && !drawing)) {
       const kept = stay && this.hint;
+      if (!kept) {
+        if (tut) this.hint = guide.lessonHint(s, LESSONS[s.lesson!]!.loop);
+        else {
+          // a bite per tick: the whole search at once would cost a frame
+          this.search ??= guide.search(s, need);
+          const r = this.search.next();
+          if (!r.done) { this.hint = null; return; }
+          this.search = null;
+          this.hint = r.value;
+        }
+      }
       this.hintT = 0;
-      if (!kept) this.hint = tut ? guide.lessonHint(s, LESSONS[s.lesson!]!.loop) : need ? guide.easyHint(s) : guide.findHint(s);
       this.hintRest = this.hint ? 0 : 1;
       this.hintFc = null;
       this.hintIds = this.hint ? preview(s, this.hint).ids : [];
@@ -338,7 +384,7 @@ export class Play {
       const who = s.walkers.filter((w) => this.hintIds.includes(w.id));
       const P = who.length === this.hintIds.length ? guide.fromThumb(hullAround(s, who, 22)) : null, pv = P && preview(s, P);
       const fc = pv?.kind === 'shot' ? forecast(s, pv) : null;
-      if (P && fc && fc.pals > 0) { this.hint = P; if (this.hintFc) this.hintFc = fc; } else if (!drawing) this.hint = null;
+      if (P && (pv?.kind === 'bunch' || (fc && guide.helps(s, fc)))) { this.hint = P; if (this.hintFc) this.hintFc = fc; } else if (!drawing) this.hint = null;
     }
     if (this.hint && !this.hintFc && (this.hintT > 1.5 || (stay && this.hintT > 0.8))) this.hintFc = forecast(s, preview(s, this.hint));
   }
@@ -440,21 +486,21 @@ export class Play {
       case 'bunch':
         fx.ring(e.x, e.y, 60, CAST[e.c]!.b, 0.35, 8);
         host.sound('bunch', { pan });
-        this.say({ ...words.SHOUTS.bunch, prio: 2, life: 0.7 });
+        // on a stage a tied bunch costs a rope as well
+        this.say(s.cfg.loops ? { ...words.SHOUTS.bunchCost, prio: 2, life: 0.9 } : { ...words.SHOUTS.bunch, prio: 2, life: 0.7 });
         break;
       case 'tie': case 'crowd': fx.star(e.x, e.y, '#ffe27a', 9, 200, 6); this.rumble(5); host.sound('bonk', { pan }); break;
       case 'tickle': host.sound('tickle', { pan }); break;
       case 'streak':
         this.hud.streak(e.n);
-        if (s.mode === 'run' && s.fevers === 0) break; // the first fever counts lanterns, see below
-        host.sound('streak', { step: Math.min(8, e.n - 1) });
-        if (e.n === T.feverStreak - 1 && this.hud.knows('fever') && s.fever <= 0 && s.phase === 'play') this.say({ ...words.SHOUTS.almost, prio: 1, life: 1.1 });
+        if (s.mode !== 'run' || s.fever > 0) host.sound('streak', { step: Math.min(8, e.n - 1) }); // in a festival the lanterns sound
         break;
       case 'lamp':
         this.hud.beat('streak');
-        if (e.n >= T.firstLamps) break; // the fever itself speaks
-        host.sound('streak', { step: 2 + e.n });
-        if (e.n === T.firstLamps - 1) this.say({ ...words.SHOUTS.lamp2, prio: 3, life: 1.1 });
+        if (e.n >= e.need || s.fever > 0) break; // the fever itself speaks
+        host.sound('streak', { step: Math.min(8, Math.round((e.n / e.need) * 8)) });
+        // one more shot, by lanterns or by four good shots in a row
+        if (e.n === e.need - 1 || (s.fevers > 0 && s.streak === T.feverStreak - 1)) this.say({ ...words.SHOUTS.lamp2, prio: s.fevers ? 2 : 3, life: 1.1 });
         else if (e.n === 1 && !host.told().lamp) { host.onTold('lamp'); this.say({ ...words.SHOUTS.lamp1, prio: 3, life: 1.6 }); }
         break;
       case 'streakEnd': this.hud.beat('streak'); break;
@@ -485,6 +531,56 @@ export class Play {
         break;
       case 'event': this.guest(e); break;
       case 'volley': this.volleyDone(e); break;
+      case 'balloon':
+        fx.ring(e.x, e.y, 62, '#ffe27a', 0.35, 8); fx.star(e.x, e.y, '#fff6dc', 12, 240, 6); fx.puff(e.x, e.y, 6, 9); fx.flashAt(e.x, e.y, 1, 80, 0.3);
+        this.stop(60); this.rumble(6); host.sound('balloon', { pan });
+        this.say({ ...words.SHOUTS.balloon, prio: 1, life: 0.6 });
+        break;
+      case 'drum':
+        fx.ring(e.x, e.y, 44, '#ffe27a', 0.3, 7); fx.star(e.x, e.y, '#8ee8ff', 5, 170, 5);
+        this.stop(24); this.rumble(3); host.sound('drum', { step: Math.min(7, this.drums++), pan });
+        if (s.cfg.goal?.type === 'drum') this.say({ ...words.SHOUTS.drum, prio: 1, life: 0.5 });
+        break;
+      case 'gate':
+        fx.ring(e.x, e.y, 56, CAST[e.c]!.b, 0.4, 9); fx.star(e.x, e.y, '#ffe27a', 9, 200, 6); fx.flashAt(e.x, e.y, 1, 70, 0.35);
+        this.stop(40); host.sound('gate', { pan });
+        this.say({ ...words.SHOUTS.gate, prio: 1, life: 0.6 });
+        break;
+      case 'gateNo': case 'lanternNo': host.sound('no', { pan, gain: 0.7 }); break;
+      case 'lantern':
+        fx.ring(e.x, e.y, 60, CAST[e.c]!.b, 0.45, 9); fx.star(e.x, e.y, CAST[e.c]!.b, 12, 210, 6); fx.flashAt(e.x, e.y, e.c, 110, 0.5);
+        this.stop(60); host.sound('lantern', { pan });
+        this.say({ ...words.SHOUTS.light, prio: 1, life: 0.6 });
+        break;
+      case 'stir': fx.star(e.x, e.y - 16, '#fff', 5, 120, 5); host.sound('stir', { pan }); break;
+      case 'wake':
+        fx.ring(e.x, e.y, 62, CAST[e.c]!.b, 0.45, 9); fx.star(e.x, e.y, '#fff6c0', 12, 220, 6); fx.heart(e.x, e.y - 14, 4);
+        this.stop(70); host.sound('wake', { pan });
+        this.say({ ...words.SHOUTS.wake, prio: 2, life: 0.8 });
+        break;
+      case 'push':
+        fx.puff(e.x, e.y + 24, 7, 10); fx.star(e.x, e.y - 20, '#ffe27a', 6, 150, 5);
+        this.stop(40); this.rumble(5); host.sound('push', { pan });
+        this.say({ ...words.SHOUTS.push, prio: 1, life: 0.7 });
+        break;
+      case 'arrive':
+        fx.ring(e.x, e.y, 110, '#ffe23f', 0.6, 12); fx.rays(e.x, e.y, 130, 18, '#fff6c0', 0.5); fx.confetti(W, 50);
+        this.stop(160); this.rumble(8); host.sound('arrive');
+        this.say({ ...words.SHOUTS.arrive, prio: 4, life: 1.1 });
+        break;
+      case 'bossHit': {
+        const last = s.prog.boss >= s.cfg.goal!.n;
+        fx.ring(e.x, e.y, last ? 150 : 84, '#ff7cc4', 0.5, 12); fx.rays(e.x, e.y, last ? 170 : 90, 16, '#fff6c0', 0.4); fx.star(e.x, e.y, '#ffe27a', last ? 24 : 12, 260, 7);
+        this.stop(last ? 300 : 110); this.rumble(last ? 14 : 8); host.sound('bossHit', { pan });
+        if (last) { this.board.fell = 0; if (!host.calm) this.flash = 0.6; }
+        this.say({ ...words.SHOUTS.bossHit, prio: 2, life: 0.8 });
+        break;
+      }
+      case 'bossNo':
+        fx.star(e.x, e.y, '#c9c2dc', 5, 120, 4); host.sound('no', { pan });
+        this.say({ ...words.SHOUTS.bossNo, prio: 1, life: 0.6 });
+        break;
+      case 'pieceBack': if (e.piece !== 'boss') { fx.puff(e.x, e.y + 8, 5, 8); host.sound('tick', { step: 5, pan, gain: 0.7 }); } break;
       case 'goal':
         host.sound('win');
         if (!host.calm) this.flash = 0.35;
@@ -605,8 +701,15 @@ export class Play {
       this.say({ str: `${e.count}ひき！`, sub: 'ぜんぶ ぽーん！', size: 66, style: 'gold', prio: 6, life: 1.6, y: s.H * 0.42 });
       return;
     }
-    if (e.joins >= 1) { host.onGood(); this.misses = 0; this.hint = null; } else this.misses++;
-    if (e.joins >= 1) { /* well done */ } else if (s.mode !== 'tut' && host.good() < 3) this.explain('nopal', () => guide.pics.friends(host.art(), 0), { life: 1.5 });
+    // the points of the shot fly to the score as one number
+    this.hud.pay(s.score - this.paid, this.lastLand[0], this.lastLand[1], s.H);
+    this.paid = s.score;
+    this.drums = 0;
+    const near = guide.progressOf(s), step = near > this.near0 + 0.05;
+    this.near0 = near;
+    if (e.joins >= 1) host.onGood();
+    if (e.joins >= 1 || step) { this.misses = 0; this.hint = null; } else this.misses++;
+    if (e.joins >= 1 || step) { /* well done */ } else if (s.mode !== 'tut' && host.good() < 3) this.explain('nopal', () => guide.pics.friends(host.art(), 0), { life: 1.5 });
     if (s.mode === 'tut') return;
     if (e.tier >= 3) { fx.confetti(W, 60); this.rumble(8); this.say({ str: `${e.count}ひき！`, size: 60, style: 'pink', prio: 3, life: 1.1 }); }
     else if (e.tier === 2 && e.count >= 16) this.say({ str: `${e.count}ひき！`, size: 42, style: 'gold', prio: 2, life: 0.8 });
@@ -692,6 +795,7 @@ export class Play {
   private drawGround(ctx: Ctx, t: number): void {
     const { s, host } = this;
     const { guests, fx } = host.art();
+    this.board.ground(ctx, host.art(), s, t);
     for (const g of this.ghosts) {
       const u = g.t / 0.32, k = g.good ? 1 - Math.min(0.62, u * 1.5) : 1 + u * 0.12;
       drawRope(ctx, g.P.map(([x, y]) => [g.cx + (x - g.cx) * k, g.cy + (y - g.cy) * k] as const), t, { closed: true, mood: g.good ? 'go' : 'no', alpha: 1 - u, width: g.good ? 7 : 5 });
@@ -776,13 +880,16 @@ export class Play {
     for (const w of herd) if (!lit(w)) one(w);
     if (s.bell) this.drawBell(ctx, t);
     if (this.dark > 0.01) { ctx.fillStyle = `rgba(14,6,40,${this.dark.toFixed(3)})`; ctx.fillRect(-60, 60, W + 120, v.fullH + 60); }
+    const shown = fc ?? (s.drawing && !s.spent ? null : this.hint && this.hintFc);
+    this.board.stand(ctx, a, s, t, shown, shown?.paths[0]?.c ?? -1);
+    if (shown) this.board.ghost(ctx, a, s, shown, t);
     if (fc) guide.drawPath(ctx, fc, t);
     const drawing = s.drawing && !s.spent;
     if (this.hint && this.hintFc && !drawing) guide.drawPath(ctx, this.hintFc, t);
     for (const w of herd) if (lit(w) && !odds.includes(w.id)) one(w);
     if (s.giant) this.drawGiant(ctx, t);
-    if (fc) guide.drawMarks(ctx, fc, t);
-    if (this.hint && this.hintFc && !drawing) guide.drawMarks(ctx, this.hintFc, t);
+    if (fc) guide.drawMarks(ctx, a, fc, t);
+    if (this.hint && this.hintFc && !drawing) guide.drawMarks(ctx, a, this.hintFc, t);
     const last = (): void => { for (const w of herd) if (odds.includes(w.id)) one(w); };
     for (const p of this.pulls) { const u = (p.t + d) / 0.2, e = Math.min(1, u * u); cast.draw(ctx, p.c, 'squish', p.x + (p.tx - p.x) * e * 0.8, p.y + (p.ty - p.y) * e * 0.8, 16 * (1 - 0.7 * e), t, { sx: 1.2, sy: 0.85 }); }
     for (const p of this.tosses) { const u = Math.min(1, (p.t + d) / 0.55); cast.draw(ctx, p.c, 'wow', p.x + p.vx * d, p.y + p.vy * d, p.r * (1 - u * u * 0.8), t, { rot: p.rot }); }
@@ -867,6 +974,12 @@ export class Play {
     const { s, host } = this;
     const { cast } = host.art();
     const base = s.H - 74;
+    const boss = s.props.find((p) => p.t === 'boss'), key = boss && BOSS_ART[(boss.need ?? 'colour') as keyof typeof BOSS_ART];
+    if (key) {
+      // the beaten boss takes a bow behind them
+      const u = clamp((age - 0.2) * 2.6, 0, 1);
+      host.art().pieces.draw(ctx, `${key}-win`, W / 2, base - 96 + (1 - u * (2 - u)) * 300 - Math.abs(Math.sin(t * 5)) * 14 * u, 1.35, Math.sin(t * 5) * 0.09);
+    }
     for (let i = 0; i < 4; i++) {
       const u = clamp((age - i * 0.05) * 3.2, 0, 1), r = 50, up = base + (1 - u * (2 - u)) * 220;
       const hop = Math.abs(Math.sin(t * 8 + i * 0.8)) * 26 * u, q = Math.sin(t * 16 + i * 3) * 0.05;

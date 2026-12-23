@@ -4,9 +4,11 @@
  */
 import { CAST } from '../art/cast';
 import { drawRope, heartPath } from '../art/effects';
-import { candidates, estimate } from '../sim/players';
+import { bunchCandidates, candidates, estimate } from '../sim/players';
+import { progress } from '../sim/stage-players';
 import { forecast, STEP, type Forecast } from '../sim/forecast';
-import { hullAround, perimeter, preview, T, type Point, type Preview, type State } from '../sim/rules';
+import { cloneState, hullAround, perimeter, PIECE, preview, T, type Point, type Preview, type State } from '../sim/rules';
+import { sign } from './board';
 import type { Art } from './view';
 
 type Ctx = CanvasRenderingContext2D;
@@ -59,12 +61,33 @@ export function drawPath(ctx: Ctx, fc: Forecast, t: number): void {
 }
 
 /** Rings on everybody the shot will meet; hearts on those that will join. Drawn over the herd. */
-export function drawMarks(ctx: Ctx, fc: Forecast, t: number): void {
+export function drawMarks(ctx: Ctx, a: Art, fc: Forecast, t: number): void {
   ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2; ctx.beginPath();
   for (const m of fc.marks) if (m.what === 'pop') { ctx.moveTo(m.x + 17, m.y); ctx.arc(m.x, m.y, 17, 0, TAU); }
   ctx.stroke();
   for (const m of fc.marks) {
-    if (m.what === 'pop' || m.what === 'thorn' || m.what === 'wall-giant') continue;
+    const beat = Math.sin(t * 12) * 1.6;
+    switch (m.what) {
+      case 'pop': case 'thorn': case 'wall-giant': continue;
+      case 'no':
+        // one of two shots may do it right: then the ✕ of the other says nothing
+        if (!fc.marks.some((q) => (q.what === 'boss' || q.what === 'gate' || q.what === 'light') && Math.hypot(q.x - m.x, q.y - m.y) < 12)) sign(ctx, 'no', m.x, m.y, 21);
+        continue;
+      case 'gate': a.text.draw(ctx, '×2', m.x, m.y, 26 + beat, { style: 'gold', fix: 26 }); continue;
+      case 'boss':
+        if (m !== fc.marks.find((q) => q.what === 'boss')) continue; // it jumps away after the first blow
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r + 11 + beat, 0, TAU);
+        ctx.strokeStyle = '#3a1238'; ctx.lineWidth = 11; ctx.stroke(); ctx.strokeStyle = '#ffe23f'; ctx.lineWidth = 6; ctx.stroke();
+        continue;
+      case 'balloon':
+        // everybody inside this ring goes with it
+        ctx.setLineDash([9, 8]); ctx.lineDashOffset = -t * 30; ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(58,18,56,.8)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(m.x, m.y, PIECE.balloon.blast! + beat, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = '#ffe23f'; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
+        continue;
+      case 'light': ctx.strokeStyle = '#fff3a0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(m.x, m.y, 27 + beat, 0, TAU); ctx.stroke(); continue;
+      case 'stir': ctx.strokeStyle = '#ffe23f'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(m.x, m.y, 29 + beat, -1.2, 1.9); ctx.stroke(); continue; // half a ring: half the work
+    }
     const r = (m.what === 'pal' ? 20 : m.r + 8) + Math.sin(t * 12) * 1.6;
     ctx.strokeStyle = '#4a0f3c'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, TAU); ctx.stroke();
     ctx.strokeStyle = m.what === 'pal' ? '#ff8ac4' : '#ffe23f'; ctx.lineWidth = 4; ctx.stroke();
@@ -216,13 +239,34 @@ type Cand = { hull: Point[]; per: number; n: number; odds: unknown[] };
 
 /** Limits of a loop that a beginner can copy. */
 export const EASY = { inMin: 3, inMax: 5, perimeter: 320 };
+/**
+ * A search for a loop worth showing, in small bites: trying one shot in the real physics takes a
+ * tenth of a millisecond, a whole search ten. `next()` is one bite; the result is null when the
+ * field has nothing to show.
+ */
+export type Search = Generator<void, Point[] | null>;
+const BITE = 10;
+export function search(s: State, easy: boolean): Search {
+  const frozen = cloneState(s); // the herd walks on meanwhile
+  return s.cfg.goal ? stageSearch(frozen) : easy ? easySearch(frozen) : findSearch(frozen);
+}
+/** All at once, for scripts and tests. */
+export function run(g: Search): Point[] | null {
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+export const easyHint = (s: State): Point[] | null => run(easySearch(s));
+export const findHint = (s: State): Point[] | null => run(s.cfg.goal ? stageSearch(s) : findSearch(s));
+
 /** The easiest loop on the field to copy: small, short, one flyer, and it meets a friend. */
-export function easyHint(s: State): Point[] | null {
-  let best: Point[] | null = null, top = -Infinity;
-  for (const c of candidates(s, 5, 1) as unknown as Cand[]) {
+function* easySearch(s: State): Search {
+  let best: Point[] | null = null, top = -Infinity, n = 0;
+  const cs = candidates(s, 5, 1) as unknown as Cand[];
+  yield;
+  for (const c of cs) {
     if (c.per > EASY.perimeter || c.odds.length !== 1) continue;
     const pv = preview(s, c.hull), inside = pv.ids.length;
     if (pv.kind !== 'shot' || inside < EASY.inMin || inside > EASY.inMax) continue;
+    if (++n % BITE === 0) yield;
     const f = forecast(s, pv);
     if (!f || !f.pals || f.paths.some((p) => p.stopped)) continue;
     const v = f.pals * 2 - (f.paths.some((p) => p.walls.length) ? 3 : 0) - inside - c.per / 200;
@@ -232,8 +276,9 @@ export function easyHint(s: State): Point[] | null {
 }
 
 /** A loop worth showing: short, and its path meets friends. */
-export function findHint(s: State): Point[] | null {
+function* findSearch(s: State): Search {
   const cs = candidates(s, 4, 2) as unknown as Cand[];
+  yield;
   const good: { c: Cand; v: number }[] = [];
   for (const c of cs) {
     if (c.per > 430 || s.thorns.some((t) => Math.hypot(t.x - c.hull[0]![0], t.y - c.hull[0]![1]) < 24)) continue;
@@ -252,6 +297,32 @@ export function findHint(s: State): Point[] | null {
   const best = one ?? good[0]?.c;
   return best ? fromThumb(best.hull) : null;
 }
+
+/**
+ * On a stage the loop that brings the goal nearest is shown, friends or not: it hits the piece, the
+ * giant or the bell. Where a tied bunch is needed first, that is what is shown.
+ */
+function* stageSearch(s: State): Search {
+  if (s.cfg.goal!.type === 'gang' && !s.walkers.some((w) => w.bunch)) {
+    const b = (bunchCandidates(s) as unknown as Cand[]).sort((p, q) => q.n * 40 - q.per - (p.n * 40 - p.per))[0];
+    if (b) return fromThumb(b.hull);
+  }
+  let best: Point[] | null = null, top = 0, n = 0;
+  const now = progress(s) as number, cs = candidates(s, 5, 2) as unknown as Cand[];
+  yield;
+  for (const c of cs) {
+    if (c.per > 430) continue;
+    if (++n % BITE === 0) yield;
+    const f = forecast(s, preview(s, c.hull));
+    if (!f) continue;
+    const gain = (progress(f.after) as number) - now, v = (gain * 12 + f.pals) / (1 + c.per / 300) - (c.odds.length > 1 ? 0.5 : 0);
+    if (v > top) { top = v; best = c.hull; }
+  }
+  return best && fromThumb(best);
+}
+/** Did this shot do any good: a friend, or a step towards the goal? */
+export const helps = (s: State, f: Forecast): boolean => f.pals > 0 || (!!s.cfg.goal && (progress(f.after) as number) > (progress(s) as number) + 0.05);
+export const progressOf = (s: State): number => (s.cfg.goal ? (progress(s) as number) : 0);
 /** Start a shown loop at its lower right, where a thumb would. */
 export function fromThumb(hull: Point[]): Point[] {
   let at = 0;
