@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1440" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>クレジット - ぎゅーぽん！</title>
+    <link rel="icon" type="image/png" href="./icons/favicon.png" />
+    <style>
+      :root { --bg: #1b1440; --fg: #f3eeff; --dim: #c0b5e0; --line: rgba(255, 255, 255, 0.2); --box: rgba(255, 255, 255, 0.07); --link: #ffd45c; --btn: #ffd45c; --btnfg: #2a1840; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 'Hiragino Maru Gothic ProN', 'Hiragino Sans', system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+      main { max-width: 680px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) calc(env(safe-area-inset-right, 0px) + 18px) calc(env(safe-area-inset-bottom, 0px) + 32px) calc(env(safe-area-inset-left, 0px) + 18px); }
+      h1 { font-size: 24px; margin: 0; }
+      h2 { font-size: 18px; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+      p { margin: 6px 0; }
+      .item { background: var(--box); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+      .en { color: var(--dim); font-size: 14px; }
+      a { color: var(--link); word-break: break-all; }
+      .back { display: inline-block; min-height: 48px; line-height: 48px; padding: 0 24px; margin-top: 24px; border-radius: 24px; background: var(--btn); color: var(--btnfg); font-weight: 700; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>クレジット</h1>
+      <p>ぎゅーぽん！</p>
+
+      <h2>おんがく・こうかおん</h2>
+      <div class="item">
+        <p>この ゲームの ために つくりました。</p>
+        <p class="en">Music and sound effects were written and rendered for this game.</p>
+      </div>
+      <div class="item">
+        <p><strong>Versilian Community Sample Library (VCSL)</strong></p>
+        <p>がっきの おとに つかっています。 <span class="en">Instrument recordings used in the music and effects.</span></p>
+        <p>Versilian Studios LLC. and contributors, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></p>
+        <p><a href="https://github.com/sgossner/VCSL">https://github.com/sgossner/VCSL</a></p>
+      </div>
+
+      <h2>え</h2>
+      <div class="item">
+        <p>この ゲームの ために つくりました。</p>
+        <p class="en">Pictures were made for this game.</p>
+      </div>
+
+      <h2>きろくに ついて</h2>
+      <p>あそんだ きろくは この きかいの なかだけに ほぞんされます。どこにも おくりません。</p>
+      <p class="en">Scores and settings stay on this device. Nothing is sent anywhere.</p>
+
+      <a class="back" href="./">もどる</a>
+    </main>
+  </body>
+</html>
