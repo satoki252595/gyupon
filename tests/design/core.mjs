@@ -257,7 +257,7 @@ function scene(s) {
 }
 
 export function createGame(seed = 1, mode = 'run', opts = {}) {
-  const cfg = STAGES[mode];
+  const cfg = opts.cfg ? { ...STAGES[mode], ...opts.cfg } : STAGES[mode];   // opts.cfg: the twist of the day
   const W = opts.W || 375, H = opts.H || 549;
   const A = arenaFor(W, H);
   const herdMax = Math.round((A.x1 - A.x0) * (A.y1 - A.y0) / T.perArea * (cfg.herd || 1));
@@ -559,7 +559,7 @@ function finishVol(s, vol) {
 }
 
 export function act(s, cmd) {
-  if (cmd.type === 'restart') return createGame(cmd.seed ?? s.seed + 1, cmd.mode ?? s.mode, { rule: s.rule, W: s.W, H: s.H });
+  if (cmd.type === 'restart') return createGame(cmd.seed ?? s.seed + 1, cmd.mode ?? s.mode, { rule: s.rule, W: s.W, H: s.H, cfg: (cmd.mode ?? s.mode) === s.mode && s.cfg !== STAGES[s.mode] ? s.cfg : undefined });
   if (s.phase === 'over') return s;
   const p = [clamp(cmd.x ?? 0, 0, s.W), clamp(cmd.y ?? 0, 0, s.H)];
   if (cmd.type === 'down') {

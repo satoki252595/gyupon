@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeBot as ownBot } from '../src/sim/players.ts';
 import * as own from '../src/sim/rules.ts';
+import { TWISTS } from '../src/sim/daily.ts';
 import { mulberry32 } from '../src/sim/rng.ts';
 // @ts-expect-error: plain JavaScript, as delivered by the design
 import * as design from './design/core.mjs';
@@ -20,9 +21,9 @@ const MODES = ['run', 's1', 's2', 's3', 'tut'] as const;
 const NIGHTS = Object.keys(own.STAGES).filter((m) => m.startsWith('n')) as own.Mode[];
 
 /** Plays both sides; `commands` sees the design's state only. */
-function same(seed: number, mode: own.Mode, H: number, ticks: number, commands: (s: Any, tick: number) => own.Command[]): number {
-  const a = D.createGame(seed, mode, { W: 375, H });
-  const b = own.createGame(seed, mode, { W: 375, H });
+function same(seed: number, mode: own.Mode, H: number, ticks: number, commands: (s: Any, tick: number) => own.Command[], cfg?: Partial<own.StageConfig>): number {
+  const a = D.createGame(seed, mode, { W: 375, H, cfg });
+  const b = own.createGame(seed, mode, { W: 375, H, cfg });
   let events = 0;
   for (let i = 0; i < ticks && a.phase !== 'over'; i++) {
     for (const c of commands(a, i)) {
@@ -81,6 +82,16 @@ describe('parity with the design', () => {
       const bot = ownBot('human', seed);
       same(seed, MODES[seed % 4]!, HEIGHTS[seed % 3]!, 9000, (s) => bot.tick(s) as own.Command[]);
     }
+  }, 60_000);
+
+  it('the twists of きょうの まつり, a careful player and random fingers', () => {
+    TWISTS.forEach((w, i) => {
+      const bot = ownBot('human', 77 + i);
+      same(20261224 + i, 'run', HEIGHTS[i]!, 9000, (s) => bot.tick(s) as own.Command[], w.cfg);
+      same(20260101 + i, 'run', HEIGHTS[i + 1]!, 3000, finger(i), w.cfg);
+      expect(own.createGame(1, 'run', { cfg: w.cfg }).cfg).toEqual({ ...own.STAGES.run, ...w.cfg });
+    });
+    expect(own.createGame(1, 'run').cfg).toBe(own.STAGES.run);
   }, 60_000);
 
   it('the preview says the same on both sides', () => {

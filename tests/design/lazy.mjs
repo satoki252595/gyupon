@@ -34,8 +34,8 @@ const GRID = {
 };
 const SPEEDS = [300, 600, 900, 1200];
 
-export function run(name, params, speed, seed, mode, W = 375, Hh = 549, bigFinale = true) {
-  const s = G.createGame(seed, mode, { rule: 'few', W, H: Hh }), R = mkRng(seed * 31 + 9);
+export function run(name, params, speed, seed, mode, W = 375, Hh = 549, bigFinale = true, cfg = undefined) {
+  const s = G.createGame(seed, mode, { rule: 'few', W, H: Hh, cfg }), R = mkRng(seed * 31 + 9);
   const vols = []; let stroke = null, wait = 0.3, k = 0, last = 0, lastAt = 0, dead = 0, finalePts = 0, preFinale = null;
   const other = H[name] ? null : makeBot(name, seed * 7 + 3);
   while (s.phase !== 'over' && s.step < 60 * 130) {

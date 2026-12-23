@@ -210,7 +210,7 @@ export const LESSONS = core.LESSONS as unknown as { need: number; say: string; l
 /** Festival ranks: [score, name]. */
 export const RANKS = core.RANKS as unknown as [number, string][];
 export const CORE_ID = core.CORE_ID as string;
-export const createGame = core.createGame as (seed: number, mode: Mode, opts?: { W?: number; H?: number; lesson?: number }) => State;
+export const createGame = core.createGame as (seed: number, mode: Mode, opts?: { W?: number; H?: number; lesson?: number; cfg?: Partial<StageConfig> }) => State;
 export const cloneState = core.cloneState as (s: State) => State;
 export const act = core.act as (s: State, cmd: Command) => State;
 export const step = core.step as (s: State) => Ev[];

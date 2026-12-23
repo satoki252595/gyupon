@@ -6,7 +6,7 @@
  * `stage`: 0 = the festival run, 1..3 = the stages; add 10 for a world 666 high (a 402x714
  * phone), 20 for 678 (440x796). Without it the world is 549 high (375x549).
  */
-import type { Mode } from './rules.ts';
+import type { Mode, StageConfig } from './rules.ts';
 import * as players from './players.ts';
 import { act, createGame, DT, hasRope, step, type Command } from './rules.ts';
 
@@ -24,12 +24,13 @@ interface Played {
 }
 const play = players.play as (name: string, seed: number, mode: string, opts: object) => Played;
 
-export function playOne(policy: string, stage: number, seed: number): Metrics {
+/** `cfg`: the twist of a day (daily.ts). */
+export function playOne(policy: string, stage: number, seed: number, cfg?: Partial<StageConfig>): Metrics {
   const mode = MODES[stage % 10];
   const H = HEIGHTS[Math.floor(stage / 10)];
   if (!policies.includes(policy) || !mode || !H) throw new Error(`no such game: ${policy}, stage ${stage}`);
-  if (policy === 'human_watched' || policy === 'human_idle') return watch(seed, mode, H, policy === 'human_idle');
-  const r = play(policy, seed, mode, { W: 375, H });
+  if (policy === 'human_watched' || policy === 'human_idle') return watch(seed, mode, H, policy === 'human_idle', cfg);
+  const r = play(policy, seed, mode, { W: 375, H, cfg });
   const k = r.kinds;
   const loops = Math.max(1, r.loops);
   return {
@@ -42,8 +43,8 @@ export function playOne(policy: string, stage: number, seed: number): Metrics {
 }
 
 /** The noisy human with a stopwatch: waits, quiet stretches while playing, worth of the last loop. */
-function watch(seed: number, mode: Mode, H: number, idleFinale: boolean): Metrics {
-  const s = createGame(seed, mode, { W: 375, H });
+function watch(seed: number, mode: Mode, H: number, idleFinale: boolean, cfg?: Partial<StageConfig>): Metrics {
+  const s = createGame(seed, mode, { W: 375, H, cfg });
   const bot = players.makeBot('human', seed * 7 + 3) as { tick(s: unknown): Command[] };
   let ropeWait = 0, quiet = 0, still = 0, evAt = 0, at = 0, last = 0, before = 0, fevers = 0;
   while (s.phase !== 'over' && s.step < 60 * 130) {

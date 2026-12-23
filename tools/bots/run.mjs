@@ -4,7 +4,8 @@
 //
 // gates.json: { "gates": [ { "name", "policy", "stage", "games", "seed"?, "metric", "agg"?,
 //   "min"?, "max"?, "known"? } ] }
-//   stage   0..3, 10..13, 20..23 (see src/sim/bots.ts) or a night stage with its height, "n2_5:740"
+//   stage   0..3, 10..13, 20..23 (see src/sim/bots.ts) or a night stage with its height, "n2_5:740",
+//           or a twist of きょうの まつり with it, "giant:666"
 //   over    { "policy", "stage"? }: the value is divided by the same number of these games
 //   agg     mean (default), min, max, or a percentile like "p10" / "p50"
 //   known   { "min"?, "max"?, "why" }: a gate that is missed today and accepted for a reason.
