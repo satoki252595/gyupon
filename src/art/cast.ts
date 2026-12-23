@@ -388,9 +388,11 @@ export function createCast(scale: number): Cast {
     if (acc) wardrobe.on(ctx, acc, sp);
     ctx.restore();
   }
+  /** Faces that are ever drawn large; the others are painted should one be. */
+  const LARGE: readonly Mood[] = ['idle', 'blink', 'fly', 'wow', 'dizzy', 'lean'];
   function prewarm(): void {
     const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d')!;
-    for (let sp = 0; sp < 4; sp++) for (const m of MOODS) { draw(c, sp, m, 0, 0, 16, 1); draw(c, sp, m, 0, 0, 60, 1); }
+    for (let sp = 0; sp < 4; sp++) for (const m of MOODS) { draw(c, sp, m, 0, 0, 16, 1); if (LARGE.includes(m)) draw(c, sp, m, 0, 0, 60, 1); }
   }
   const me: Cast = { draw, prewarm, atlases: [small, big, wardrobe.atlas], wear: [], lent: null, wardrobe };
   return me;

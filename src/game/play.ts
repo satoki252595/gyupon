@@ -113,8 +113,8 @@ export class Play {
   private ropes: number;
   private readonly board = new Board();
   /** The golden friend of this festival: when it comes, who it is, and whether it went ぽん. */
-  private readonly goldT: number | null;
-  private goldId = -1;
+  readonly goldT: number | null;
+  goldId = -1;
   gold = false;
   /** Points already sent to the score. */
   private paid = 0;

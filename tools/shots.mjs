@@ -26,8 +26,8 @@ try {
       try {
         const page = await ctx.newPage();
         page.on('pageerror', (e) => console.error(`${s.label} ${size.name}: ${e.message}`));
-        if (s.data) await page.addInitScript(([k, data]) => localStorage.setItem(k, JSON.stringify({ v: 1, data })), [`${GAME.prefix}save`, s.data]);
-        await page.goto(`${url}?dbg=1&quality=off`);
+        if (s.data) await page.addInitScript(([k, data]) => localStorage.getItem(k) || localStorage.setItem(k, JSON.stringify({ v: data.dex ? 2 : 1, data })), [`${GAME.prefix}save`, s.data]);
+        await page.goto(`${url}?dbg=1&quality=off&day=${s.day ?? '2027-05-05'}`);
         await page.waitForFunction(() => window.__dbg);
         if (s.play !== false) {
           await startGame(page);

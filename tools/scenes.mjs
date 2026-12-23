@@ -90,6 +90,16 @@ const taught = { taught: true, good: 5, runs: 1, seen: { rope: true, streak: tru
 const novice = { taught: true };
 const NIGHTS = [1, 2, 3].flatMap((n) => [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `n${n}_${k}`));
 const known = { ...taught, good: 9, cards: { giant: true, bell: true, parade: true, newcomer: true }, stages: Object.fromEntries(NIGHTS.map((m) => [m, { stars: 0, best: 0, met: true }])) };
+const rich = { ...taught, good: 9, runs: 5, best: 62217, stages: { s1: { stars: 3, best: 5 }, s2: { stars: 2, best: 5 } }, dex: { wear: ['mugi', 'megane', 'tai', 'tongari'], got: ['hana', 'mugi', 'tongari', 'megane', 'neko', 'tai', 'hoshi'], fresh: ['tai'], c: { pops: 4500, runs: 5, fever: 4 } }, daily: { day: '2027-01-02', best: 41000, stamps: 3, last: '2027-01-02' } };
+const home = async (p, go = true) => { if (go) await p.evaluate(() => window.__dbg.screen('menu')); await step(p, 40); };
+/** The game that runs ends like this; then the result has stood for a while. */
+const over = async (p, patch) => {
+  await step(p, 20);
+  await p.evaluate((patch) => { const d = window.__dbg; d.poke({ ...patch, phase: 'over' }); d.raw().ev.push({ t: 'over' }); for (let i = 0; i < 300 && d.state().screen !== 'result'; i++) d.step(1); }, patch);
+  for (let i = 0; i < 40 && !(i > 11 && await p.evaluate(() => { const s = window.__dbg.state(); return s.mode !== 'run' || s.shareReady; })); i++) { await step(p, 12); await p.waitForTimeout(40); }
+};
+/** A festival with the golden friend in it, a moment after it came. */
+const golden = (p) => p.evaluate(() => { const d = window.__dbg; for (let s = 1; s < 99; s++) { d.start(s, 0); d.bot('human'); if (d.state().goldAt === null) continue; for (let i = 0; i < 4000 && d.state().golden < 0; i++) d.step(1); d.bot(); d.step(40); return; } });
 export const scenes = [
   { label: '01-title', play: false },
   { label: '02-lesson1', stage: 4, setup: async (p) => { await step(p, 110); } },
@@ -143,4 +153,20 @@ export const scenes = [
   { label: 'q-map-new', data: taught, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('map')); await step(p, 40); } },
   ...[[9, 'mid'], [17, 'night2'], [25, 'night3']].map(([n, name]) => ({ label: `q-map-${name}`, data: { ...taught, stages: Object.fromEntries(['s1', 's2', 's3', ...NIGHTS].slice(0, n).map((m, i) => [m, { stars: 1 + (i % 3), best: 900 }])) }, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('map')); await step(p, 40); } })),
   { label: '29-lantern-late', data: taught, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 6000, 's.t > 58 && !s.flyers.length'); await step(p, 20); } },
+  // what brings a player back
+  { label: 'r-home-new', data: novice, setup: (p) => home(p) },
+  { label: 'r-home', data: rich, setup: (p) => home(p) },
+  { label: 'r-home-open', data: rich, setup: async (p) => { await p.evaluate(() => { const d = window.__dbg; d.start(3, 0); d.step(400); d.freeze(false); }); await p.waitForTimeout(100); await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(100); await p.reload(); await p.waitForFunction(() => window.__dbg); await p.evaluate(() => window.__dbg.freeze(true)); await p.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } }); await home(p, false); } },
+  { label: 'r-book', data: rich, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('dex')); await step(p, 60); } },
+  { label: 'r-book-locked', data: rich, setup: async (p) => { await p.evaluate(() => window.__dbg.screen('dex')); await step(p, 10); await p.locator('[data-id=kinoko]').tap(); await step(p, 50); } },
+  { label: 'r-first-present', data: novice, seed: 5, stage: 0, setup: (p) => over(p, { score: 17421, pops: 439, joins: 31, fevers: 1, win: true }) },
+  { label: 'r-next-present', data: rich, seed: 5, stage: 0, setup: (p) => over(p, { score: 41250, pops: 400, joins: 44, fevers: 2, win: true }) },
+  { label: 'r-stage-present', data: { ...rich, dex: { ...rich.dex, c: { ...rich.dex.c, pops: 5300 } } }, seed: 5, stage: 6, setup: (p) => over(p, { score: 9000, pops: 200, win: true }) },
+  ...['2027-01-08', '2027-01-09', '2027-01-10'].map((day, i) => ({ label: `r-day${i + 1}`, day, data: rich, setup: async (p) => { await p.evaluate(() => window.__dbg.daily()); await step(p, i === 0 ? 45 : 200); } })),
+  { label: 'r-day-result', day: '2027-01-08', data: rich, setup: async (p) => { await p.evaluate(() => window.__dbg.daily()); await over(p, { score: 62217, pops: 512, joins: 49, fevers: 2, win: true }); } },
+  { label: 'r-show', day: '2027-01-08', data: rich, setup: async (p) => { await p.evaluate(() => { for (const k of ['share', 'canShare']) Object.defineProperty(navigator, k, { configurable: true, value: undefined }); window.__dbg.daily(); }); await over(p, { score: 62217, pops: 512, joins: 49, fevers: 2, win: true }); await p.waitForFunction(() => window.__dbg.state().shareReady); await p.locator('.gy-btn', { hasText: 'みせる' }).tap(); await p.waitForTimeout(600); } },
+  { label: 'r-snow-title', day: '2026-12-24', data: rich, play: false },
+  { label: 'r-snow-home', day: '2026-12-24', data: rich, setup: (p) => home(p) },
+  { label: 'r-snow-game', day: '2026-12-24', data: rich, seed: 5, stage: 0, setup: async (p) => { await bot(p, 'human', 900, 's.flyers.length > 1 && s.t > 8'); await step(p, 8); } },
+  { label: 'r-golden', data: rich, setup: async (p) => { await golden(p); } },
 ];

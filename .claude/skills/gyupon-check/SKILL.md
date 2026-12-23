@@ -9,6 +9,7 @@ Run from the repository root. Prefix long commands with `nice -n 10`; at most 4 
 
 1. After every change (seconds): `npm run typecheck && npm test && npm run bots`
    - after a change of the rules or a night stage also `nice -n 15 npm run bots:stages -- --jobs=6` (minutes; `--only=^n2_5` for one).
+     A change of the rules also: `npm run bots:daily`.
      48 games cannot tell 62% from 70%: decide about ropes on 200 new seeds
 2. Before every commit that touches the shell or the game (about a minute): `npm run smoke`
    - one size or test only: `npx playwright test --project=webkit-375x549 -g "words of the title"`
@@ -29,5 +30,7 @@ Run from the repository root. Prefix long commands with `nice -n 10`; at most 4 
 Rules that keep it working
 - `src/sim/` has no DOM, no clock, no `Math.random`; imports there end in `.ts` (Node runs them).
 - Every localStorage key and cache name goes through `ownKey()`.
+- One pixel read per frame at most while somebody plays (`src/shell/repaint.ts`): each costs 1.7 ms on an iPhone.
+- Pictures stay under 100 MB at 440x796: letters belong to a screen (`words.ts`, `prepaint.ts`), pieces to a stage.
 - A new save format: raise `version` in `createSave` and add a migration; never change an old one.
 - Publishing is the owner's decision: the Pages workflow is off, do not switch it on.
