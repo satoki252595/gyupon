@@ -190,7 +190,7 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
   const fin = s.phase !== 'play';
   const run = s.mode === 'run';
   if (!fin) {
-    text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + Math.min(0.16, h.of('score') * 0.16)), { style: 'white', align: 'left', maxW: run ? 142 : 220 });
+    text.draw(ctx, fmt(h.shown), 14, 31, 33 * (1 + Math.min(0.16, h.of('score') * 0.16)), { style: 'white', align: 'left', maxW: run ? 132 : 220 });
 
     if (run) {
       const festival = h.knows('fever');

@@ -161,6 +161,22 @@ test('an interrupted festival goes on after the tab was closed', async ({ page }
   expect(Math.abs(now.t - was.t)).toBeLessThan(1);
 });
 
+test('with reduced motion a whole festival plays without shaking or errors', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await seen(page, VETERAN);
+  await open(page);
+  await startGame(page);
+  const shake = await page.evaluate(() => {
+    const g = window.__dbg as unknown as Dbg & { freeze(x: boolean): void; start(a: number, b: number): void; step(n: number): void };
+    g.freeze(true); g.start(5, 0); g.bot('human');
+    for (let i = 0; i < 5600 && (g as unknown as { state(): S }).state().screen !== 'result'; i += 40) g.step(40);
+    return (g as unknown as { state(): S }).state().screen;
+  });
+  expect(shake).toBe('result');
+  expect(problems()).toEqual([]);
+});
+
 test('the back button pauses, and the pause leads to the menu', async ({ page }) => {
   await seen(page, VETERAN);
   await open(page);

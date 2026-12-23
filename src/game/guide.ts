@@ -5,8 +5,8 @@
 import { CAST } from '../art/cast';
 import { drawRope, heartPath } from '../art/effects';
 import { candidates, estimate } from '../sim/players';
-import { STEP, type Forecast } from '../sim/forecast';
-import { hullAround, perimeter, T, type Point, type Preview, type State } from '../sim/rules';
+import { forecast, STEP, type Forecast } from '../sim/forecast';
+import { hullAround, perimeter, preview, T, type Point, type Preview, type State } from '../sim/rules';
 import type { Art } from './view';
 
 type Ctx = CanvasRenderingContext2D;
@@ -193,7 +193,7 @@ export const pics = {
     const u = (t % 1.2) / 1.2;
     a.cast.draw(ctx, c, 'fly', -92 + Math.min(1, u * 1.8) * 62, 2, 14, t, { rot: 0.1 });
     a.text.draw(ctx, '→', -8, 1, 22, { style: 'white' });
-    a.cast.draw(ctx, c, u > 0.55 ? 'wow' : 'idle', 56, -4, 30, t, { sx: 1 + Math.max(0, 0.7 - u) * 0.04 });
+    a.cast.draw(ctx, c, u > 0.55 ? 'wow' : 'idle', 52, 0, 21, t, { sx: 1 + Math.max(0, 0.7 - u) * 0.04 });
   },
   /** Five pushers break a chestnut. */
   chestnut: (a: Art): Pic => (ctx, t) => {
@@ -216,12 +216,22 @@ export const pics = {
 export function findHint(s: State): Point[] | null {
   type Cand = { hull: Point[]; per: number; n: number; odds: unknown[] };
   const cs = candidates(s, 4, 2) as unknown as Cand[];
-  let best: Cand | null = null, top = -Infinity;
+  const good: { c: Cand; v: number }[] = [];
   for (const c of cs) {
     if (c.per > 430 || s.thorns.some((t) => Math.hypot(t.x - c.hull[0]![0], t.y - c.hull[0]![1]) < 24)) continue;
     const v = Math.log2(estimate(s, c) + 1) * 3 + c.n - c.per / 110 - (c.odds.length > 1 ? 4 : 0); // one flyer is easier to read than two
-    if (v > top) { top = v; best = c; }
+    good.push({ c, v });
   }
+  good.sort((a, b) => b.v - a.v);
+  // of the best guesses, the first whose real path meets two friends and does not end at a chestnut
+  let one: Cand | undefined;
+  for (const { c } of good.slice(0, 14)) {
+    const f = forecast(s, preview(s, c.hull));
+    if (!f || !f.pals) continue;
+    if (f.pals >= 2 && !f.paths[0]!.stopped) return fromThumb(c.hull);
+    one ??= c;
+  }
+  const best = one ?? good[0]?.c;
   return best ? fromThumb(best.hull) : null;
 }
 /** Start a shown loop at its lower right, where a thumb would. */

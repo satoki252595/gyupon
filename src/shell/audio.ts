@@ -70,6 +70,8 @@ interface AudioWindow {
 }
 
 const DECODE_RATE = 44100;
+/** The long music files take most of the memory; nothing above 16 kHz is in them worth keeping. */
+const MUSIC_RATE = 32_000;
 /** Taps without a running context before it is replaced, and the least time they must span. */
 const REPLACE_AFTER_TAPS = 3;
 const REPLACE_AFTER_MS = 1500;
@@ -309,8 +311,9 @@ export class ShellAudio {
     this.loading = true;
     try {
       const w = window as unknown as AudioWindow;
-      const decoder: BaseAudioContext | null = w.OfflineAudioContext ? new w.OfflineAudioContext(1, 1, DECODE_RATE) : this.ctx;
-      if (!decoder) return;
+      const make = (rate: number): BaseAudioContext | null => (w.OfflineAudioContext ? new w.OfflineAudioContext(1, 1, rate) : this.ctx);
+      const decoder = make(DECODE_RATE), musicDecoder = make(MUSIC_RATE);
+      if (!decoder || !musicDecoder) return;
       // three at a time: quick on a slow network without starving the game's own requests
       const queue = [...missing];
       const worker = async (): Promise<void> => {
@@ -318,7 +321,7 @@ export class ShellAudio {
           try {
             const r = await fetch(f.url);
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            const buf = await decoder.decodeAudioData(await r.arrayBuffer());
+            const buf = await (f.key.startsWith('sfx:') ? decoder : musicDecoder).decodeAudioData(await r.arrayBuffer());
             this.buffers.set(f.key, buf);
             if (!f.key.startsWith('sfx:')) this.music.bufferArrived();
           } catch (e) {

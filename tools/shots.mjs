@@ -54,6 +54,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 6 * 300 + 70, height: 800 } });
   const cells = made.map((m) => `<figure><img src="data:image/png;base64,${fs.readFileSync(m.file).toString('base64')}"><figcaption>${m.label} ${m.size}</figcaption></figure>`);
   await page.setContent(`<style>body{margin:10px;display:grid;grid-template-columns:repeat(6,300px);gap:10px;font:14px sans-serif}figure{margin:0}img{width:300px;display:block}</style>${cells.join('')}`);
+  await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
   await page.screenshot({ path: path.join(out, 'sheet.png'), fullPage: true });
 } finally {
   await browser.close();

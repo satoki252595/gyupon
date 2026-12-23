@@ -22,6 +22,7 @@ const CSS = `
 .gs-overlay.gs-start-gate .gs-label{padding:18px 34px 17px;margin-bottom:calc(var(--gs-safe-bottom,0px)*.7 + 58px)}
 .gs-overlay.gs-start-gate .gs-link{opacity:.92}
 .gs-overlay.gs-resume{background:rgba(20,8,50,.78)}
+.gs-overlay.gs-resume .gs-actions button{font:800 18px/1.1 "Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;min-height:52px;min-width:130px;padding:0 20px}
 .gs-overlay.gs-resume .gs-label{background:linear-gradient(#ff8a6a,#ee2f62);box-shadow:0 0 0 3.500px #fff,0 8px 0 2px #7a1238}
 .gy-ui{position:absolute;inset:0;z-index:10;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;
  padding:0 14px calc(var(--gs-safe-bottom,0px)*.7 + 16px)}
@@ -40,7 +41,7 @@ const CSS = `
 .gy-plain{background:rgba(24,12,60,.72);text-shadow:none;box-shadow:0 0 0 2px rgba(255,255,255,.5) inset;font-size:14px;white-space:nowrap;min-height:46px;padding:8px 6px;flex:1}
 .gy-plain:active{box-shadow:0 0 0 2px #fff inset}
 .gy-plain[aria-pressed=false]{opacity:.55}
-.gy-skip{position:absolute;right:14px;bottom:calc(var(--gs-safe-bottom,0px)*.7 + 12px);flex:none;padding:8px 20px}
+.gy-skip{position:absolute;right:calc(100% - var(--gs-col-x,0px) - var(--gs-col-w,100%) + 14px);bottom:calc(var(--gs-safe-bottom,0px)*.7 + 12px);flex:none;padding:8px 20px}
 @keyframes gy-in{from{transform:scale(.6);opacity:0}}
 @keyframes gy-glow{50%{outline-color:#fff;outline-offset:7px}}
 html.gs-frozen .gy-btn{animation:none!important}
@@ -121,7 +122,7 @@ export function drawTitle(ctx: Ctx, a: Art, v: View, t: number, best: number): v
   const loop: P2[] = [];
   for (let i = 0; i <= 44; i++) { const q = -0.55 + (i / 44) * TAU * 0.97; loop.push([cx + Math.cos(q) * rx + Math.sin(q * 3 + t * 2) * 3, cy + 18 * u + Math.sin(q) * ry + Math.cos(q * 2 + t * 2.4) * 2.5]); }
   drawRope(ctx, loop.slice(22), t, { width: 8 * u, mood: 'go' });
-  const bob = Math.sin(t * 2.6) * 8 * u, fr = 56 * u, fxp = Math.min(W - fr * 1.75, W * 0.68), fyp = cy - 126 * u + bob;
+  const bob = Math.sin(t * 2.6) * 8 * u, fr = (room < 640 ? 50 : 56) * u, fxp = Math.min(W - fr * 1.75, W * 0.68), fyp = cy - (room < 640 ? 88 : 126) * u + bob;
   ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.strokeStyle = '#ff7a5a';
   for (let i = 0; i < 9; i++) {
     const q = (k: number): P2 => [fxp + (cx - fxp) * k, fyp + (cy - 6 * u - fyp) * k + Math.sin(k * Math.PI) * 24 * u];
@@ -179,7 +180,7 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
   text.draw(ctx, run ? 'おしまい！' : s.win ? 'クリア！' : near ? 'おしい！' : 'ざんねん…', W / 2, at(0.1), 50 * f, { style: happy ? 'gold' : 'sky', age, t: age, wave: happy ? 3 : 0, maxW: W - 130 });
 
   const k = Math.min(1, age / 0.9), e = 1 - (1 - k) ** 3;
-  const r = 30 * f, cy = at(run ? 0.86 : 0.84);
+  const r = 27 * f, cy = at(run ? 0.88 : 0.885);
   if (run) {
     ctx.save(); ctx.translate(W / 2, at(0.31)); ctx.globalAlpha = 0.45; sunburst(ctx, 300 * f, age * 0.4, false); ctx.restore(); ctx.globalAlpha = 1;
     text.draw(ctx, fmt(s.score * e), W / 2, at(0.31), 62 * f * (1 + Math.sin(k * Math.PI) * 0.12), { style: 'white', maxW: W - 40 });
@@ -202,7 +203,7 @@ export function drawResult(ctx: Ctx, a: Art, v: View, s: State, info: ResultInfo
       const st = starsOf(s);
       for (let i = 0; i < 3; i++) star(ctx, W / 2 + (i - 1) * 78 * f, at(0.375) + (i === 1 ? -9 : 6), (i === 1 ? 37 : 31) * f * pop(age - 0.25 - i * 0.16), i < st, age);
       text.draw(ctx, fmt(s.score * e), W / 2, at(0.555), 40 * f, { style: 'white', maxW: W - 60 });
-      if (st < 3) text.draw(ctx, `なわを ${st === 1 ? 3 : 4}ほん のこすと ★${st + 1}`, W / 2, at(0.655), 18, { style: 'white', maxW: W - 40 });
+      if (st < 3) text.draw(ctx, `なわを ${st === 1 ? 3 : 4}ほん のこすと ★${st + 1}`, W / 2, at(0.665), 18, { style: 'white', maxW: W - 40 });
     } else {
       text.draw(ctx, goal!.type === 'pop' ? `あと ${left}ひき` : `${what} あと ${left}`, W / 2, at(0.36), 50 * f, { style: 'gold', age, maxW: W - 50 });
       const bw = W - 90;
