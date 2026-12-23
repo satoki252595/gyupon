@@ -31,8 +31,9 @@ test('a new player finds one button; the first festival brings a present and ope
   expect(s.dex.got).toContain('hana');
   expect(s.dex.wear).toContain('hana');
   // the way to play again stands there at once, first and largest
-  const again = (await button(page, 'もういっかい！').boundingBox())!;
-  for (const b of await page.locator('.gy-btn').all()) expect((await b.boundingBox())!.width).toBeLessThanOrEqual(again.width);
+  const wide = (await page.locator('.gy-btn').evaluateAll((l) => l.map((b) => [b.textContent, (b as HTMLElement).offsetWidth] as const)));
+  const again = wide.find(([n]) => n === 'もういっかい！')![1];
+  for (const [n, w] of wide) expect(w, n!).toBeLessThanOrEqual(again);
   await button(page, 'メニュー').tap();
   for (const n of ['まつりへ いく！', 'きょうの まつり', 'みちゆき', 'ずかん', 'れんしゅう']) await expect(button(page, n)).toHaveCount(1);
   expect(problems()).toEqual([]);
