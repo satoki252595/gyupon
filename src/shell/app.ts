@@ -15,7 +15,7 @@ import { registerDebug } from './debug';
 import { FpsMeter } from './fps';
 import { installGlGuard, type GlGuard } from './glguard';
 import { createHud, ICONS, type Hud, type HudButton } from './hud';
-import { installLifecycle, type Lifecycle } from './lifecycle';
+import { installLifecycle, type Lifecycle, type PauseAction } from './lifecycle';
 import { BulletTime, Loop, type FrameInfo } from './loop';
 import { attachPointer, type PointerBinding, type PointerHandlers, type PointerStats } from './pointer';
 import { ownBuild, registerPwa, type PwaHandle } from './pwa';
@@ -23,6 +23,7 @@ import { QualityGovernor } from './quality';
 import { Repaints } from './repaint';
 import { createSave, createTelemetry, loadJSON, saveJSON, type Save, type SaveOptions, type Telemetry } from './save';
 import { showStartGate } from './startGate';
+import { watchTurn } from './turn';
 import { mountViewport, type GameRect, type ViewportHandle } from './viewport';
 
 export interface App<S extends object> {
@@ -44,6 +45,8 @@ export interface App<S extends object> {
   readonly started: boolean;
   /** Pause with the resume overlay (the pause button does this). */
   pause(): void;
+  /** Call when a menu or a result opens: the only moment the resolution may change. */
+  safeScreen(): void;
 }
 
 export interface Game {
@@ -74,7 +77,7 @@ export interface Game {
   /** Slow motion wished by the game, multiplied with bullet time. Real clock in ms. */
   timeScale?(nowMs: number): number;
   /** Buttons on the pause overlay. */
-  pauseActions?(): { label: string; onTap: () => void }[];
+  pauseActions?(): PauseAction[];
   /** More entries for `__dbg`. */
   debug?: Record<string, unknown>;
 }
@@ -116,6 +119,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
   const audio = new ShellAudio({
     manifest: opts.audio,
     meter: debug,
+    first: opts.track,
     onUnlock: () => {
       repaints.look(); // WebKit may drop painted canvases at this very moment
       telemetry.push({ t: 'sound', unlocks: audio.stats.unlocks, replaced: audio.stats.replaced });
@@ -135,10 +139,8 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
     },
   });
   const quality = new QualityGovernor({
-    onChange: (dpr) => {
-      viewport.setMaxDpr(dpr);
-      telemetry.push({ t: 'quality', dpr });
-    },
+    // during play this is only a wish; see safeScreen()
+    onAsk: (dpr) => telemetry.push({ t: 'quality', dpr }),
   });
   // ?dbg=1&quality=off: scripts that compare pictures want one resolution
   const adapt = !(debug && query.get('quality') === 'off');
@@ -172,6 +174,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
       return started;
     },
     pause: () => lifecycle?.pause('user'),
+    safeScreen: () => viewport.setMaxDpr(quality.reset()),
   };
   let pointer!: PointerBinding;
   const soundIcon = (): [string, string] => (audio.muted ? [ICONS.soundOff, 'おとを だす'] : [ICONS.soundOn, 'おとを けす']);
@@ -246,6 +249,9 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
       loop.resume('title');
     },
   });
+
+  // a phone held sideways leaves no room for the plaza
+  watchTurn(viewport.root, () => lifecycle?.pause('user'));
 
   registerDebug(
     { loop, fps, viewport, audio, quality, repaints, ...(guard ? { gl: guard } : {}), lifecycle: () => lifecycle },

@@ -19,6 +19,7 @@ const CSS = `
 .gs-actions{display:flex;gap:14px;margin-top:26px}
 .gs-action{min-height:52px;padding:0 22px;border:0;border-radius:26px;font:800 18px/1 inherit;font-family:inherit;color:#fff;
  background:rgba(255,255,255,.16);box-shadow:0 0 0 2px rgba(255,255,255,.3) inset;cursor:pointer;touch-action:manipulation}
+.gs-action.gs-sure{background:#e8365a;box-shadow:0 0 0 3px #fff inset}
 .gs-start-gate{background:linear-gradient(rgba(14,12,26,.05),rgba(14,12,26,.35))}
 .gs-start-gate .gs-title{font-size:44px;opacity:1;text-shadow:0 3px 0 rgba(0,0,0,.35),0 0 18px rgba(0,0,0,.35)}
 @keyframes gs-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
@@ -51,7 +52,7 @@ export interface TapOverlay {
  */
 export function tapOverlay(
   parent: HTMLElement,
-  opts: { label: string; title?: string; className?: string; link?: { text: string; href: string }; actions?: { label: string; onTap: () => void }[]; onTap: () => void; onTouchEnd?: () => void },
+  opts: { label: string; title?: string; className?: string; link?: { text: string; href: string }; actions?: { label: string; onTap: () => void; sure?: string }[]; onTap: () => void; onTouchEnd?: () => void },
 ): TapOverlay {
   ensureStyle();
   const el = document.createElement('div');
@@ -87,9 +88,16 @@ export function tapOverlay(
       b.type = 'button';
       b.className = 'gs-action';
       b.textContent = x.label;
+      let asked = !x.sure;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (done) return;
+        if (!asked) {
+          asked = true;
+          b.textContent = x.sure!;
+          b.classList.add('gs-sure');
+          return;
+        }
         done = true;
         x.onTap();
       });

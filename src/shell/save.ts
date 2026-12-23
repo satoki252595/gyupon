@@ -73,6 +73,8 @@ export interface SaveOptions<T extends object> {
   migrations?: Record<number, Migration>;
   storage?: KV | null;
   name?: string;
+  /** Looks into fields that hold objects; `data` already has the right types on top. */
+  check?: (data: T) => T;
 }
 
 export interface Save<T extends object> {
@@ -90,6 +92,17 @@ export function createSave<T extends object>(opts: SaveOptions<T>): Save<T> {
   const storage = opts.storage === undefined ? defaultStorage() : opts.storage;
   const backupName = (v: number): string => `${name}-bak-v${v}`;
 
+  /** A field of the wrong type falls back to its default; the rest of the save stays. */
+  const sane = (raw: Record<string, unknown>): T => {
+    const out = opts.defaults() as Record<string, unknown>;
+    for (const [k, v] of Object.entries(raw)) {
+      const d = out[k];
+      if (d === undefined || d === null) out[k] = v;
+      else if (typeof v === typeof d && v !== null && Array.isArray(v) === Array.isArray(d) && (typeof v !== 'number' || Number.isFinite(v))) out[k] = v;
+    }
+    return opts.check ? opts.check(out as T) : (out as T);
+  };
+
   const upgrade = (doc: SaveDoc): T | null => {
     let { v, data } = doc;
     try {
@@ -102,7 +115,7 @@ export function createSave<T extends object>(opts: SaveOptions<T>): Save<T> {
     } catch {
       return null;
     }
-    return { ...opts.defaults(), ...data } as T;
+    return sane(data);
   };
 
   const load = (): { data: T; loaded: Save<T>['loaded'] } => {
@@ -118,7 +131,7 @@ export function createSave<T extends object>(opts: SaveOptions<T>): Save<T> {
       return { data: opts.defaults(), loaded: present ? 'broken' : 'new' };
     }
     if (!isDoc(raw)) return { data: opts.defaults(), loaded: 'broken' };
-    if (raw.v === opts.version) return { data: { ...opts.defaults(), ...raw.data } as T, loaded: 'ok' };
+    if (raw.v === opts.version) return { data: sane(raw.data), loaded: 'ok' };
     saveJSON(backupName(raw.v), raw, storage);
     if (raw.v < opts.version) {
       const data = upgrade(raw);
