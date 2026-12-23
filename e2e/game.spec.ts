@@ -79,7 +79,7 @@ test('a failed loop says why, with one card at a time', async ({ page }) => {
     let ok = false;
     // the herd walks while the mouse draws: try again when it became another loop
     for (let i = 0; i < 6 && !ok; i++) {
-      await page.evaluate(() => (window.__dbg as unknown as Dbg).poke({ ropes: 3 }));
+      await page.evaluate(() => (window.__dbg as unknown as Dbg).poke({ ropes: 3, missed: 0 }));
       if (await drawLoop(page, what)) ok = await expect.poll(async () => (await state(page)).saying, { timeout: 900 }).toBe(says).then(() => true, () => false);
       if (!ok) await page.waitForTimeout(500);
     }
@@ -136,6 +136,7 @@ test('no letter is painted and no canvas read while a game runs', async ({ page 
 });
 
 test('the finale counts its points under the big number', async ({ page }) => {
+  test.setTimeout(60_000); // it draws 4,600 frames one by one
   await seen(page, VETERAN);
   await open(page);
   await startGame(page);
