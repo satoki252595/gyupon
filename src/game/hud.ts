@@ -5,10 +5,10 @@
  * time, with one line of words. Later they show only while they have something to say.
  */
 import { sunburst } from '../art/effects';
-import { goalLeft, lampsNeeded, LESSONS, T, type State } from '../sim/rules';
+import { goalLeft, lampsNeeded, LESSONS, T, worth, type State } from '../sim/rules';
 import { goalIcon, goalShare } from './stage-pics';
 import { W, type Art } from './view';
-import { HELLO, HELLO_SIZE, LESSON_TEXT, PAID } from './words';
+import { HELLO, HELLO_SIZE, LESSON_TEXT, PAID, TAG_SIZE, worthTag } from './words';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -16,7 +16,7 @@ export const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 export type Part = 'rope' | 'streak' | 'store' | 'fever';
 export type Seen = Partial<Record<Part, boolean>>;
-type BeatName = 'streak' | 'rope' | 'store';
+type BeatName = 'streak' | 'rope' | 'store' | 'level';
 /** The points of one shot: they rise where it ended and fly into the score. */
 interface Pay { n: number; x: number; y: number; t: number }
 const PAY = { hold: 0.32, fly: 0.34 };
@@ -44,7 +44,7 @@ export class HudState {
   onPaid: () => void = () => undefined;
   /** Where the bell flew off, and when. */
   bellFrom: [number, number, number] | null = null;
-  private readonly beats: Record<BeatName, number> = { streak: 0, rope: 0, store: 0 };
+  private readonly beats: Record<BeatName, number> = { streak: 0, rope: 0, store: 0, level: 0 };
   /** 0 hidden .. 1 there. */
   readonly there: Record<'rope' | 'streak' | 'store', number> = { rope: 0, streak: 0, store: 0 };
   lantern = { x: HOME.x, y: HOME.y, k: 0.7, burst: -1 };
@@ -307,6 +307,7 @@ export function drawHud(ctx: Ctx, a: Art, s: State, h: HudState, t: number, d: n
     pill(ctx, 60, 98, Math.max(7, 255 * Math.max(0, 1 - s.finaleT / T.finaleWait)), 7, '#ffe23f');
   }
   if (run || fin) drawLantern(ctx, a, s, h, t);
+  if (!fin && worth(s) > 1) tag(ctx, a, s, h, t);
   if (fin && h.inFinale) text.draw(ctx, fmt(h.shown), W / 2, 124, 48 * h.punch, { style: 'white', fix: 48, maxW: 330 });
   drawMotes(ctx, a, h, d);
   if (!fin) for (const p of h.pays) pay(ctx, a, p, d);
@@ -364,6 +365,18 @@ function drawLantern(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
     ctx.globalAlpha = 1;
     text.draw(ctx, '×' + s.finaleMult, W / 2, 56, 62 * (1 + (1 - e) * 1.2), { style: 'pink', fix: 62, t, wave: 3, maxW: 300 });
   }
+}
+
+/** What a friend is worth: a tag that hangs on the big lantern, on a stage beside the score. */
+function tag(ctx: Ctx, a: Art, s: State, h: HudState, t: number): void {
+  const n = worth(s), hot = s.fever > 0, run = s.mode === 'run', b = h.of('level'), str = worthTag(n);
+  const x = run ? h.lantern.x : 274, y = run ? 80 : 31, k = (1 + b * 0.5) * (hot ? 1.12 + Math.sin(t * 9) * 0.06 : 1), w = a.text.width(str, TAG_SIZE) + 18;
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(k, k); ctx.rotate(run ? Math.sin(t * 2.4) * 0.05 : 0);
+  ctx.fillStyle = hot ? '#ff3f8e' : '#8a3bd8'; ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(-w / 2, -11, w, 22, 11); ctx.fill(); ctx.stroke();
+  a.text.draw(ctx, str, 0, 1, TAG_SIZE, { style: 'white', fix: TAG_SIZE });
+  ctx.restore();
 }
 
 function drawMotes(ctx: Ctx, a: Art, h: HudState, d: number): void {

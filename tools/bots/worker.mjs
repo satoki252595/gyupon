@@ -21,7 +21,7 @@ function daily(policy, stage, seed) {
 function night(policy, stage, seed) {
   const [id, H] = stage.split(':');
   const r = playNight(id, Number(H), policy, seed);
-  return { win: r.win, seconds: r.t, used: r.used, pops: r.pops, left: r.left };
+  return { win: r.win, seconds: r.t, used: r.used, pops: r.pops, left: r.left, share: r.share };
 }
 
 process.on('message', ({ policy, stage, first, count }) => {

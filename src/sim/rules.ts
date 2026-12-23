@@ -45,6 +45,9 @@ export interface Flyer {
   big: boolean;
   giant: boolean;
   stuck: boolean;
+  /** A spark of a まつり: it has landed and goes on from friend to friend, so many more. */
+  landed?: boolean;
+  spark?: number;
   /** Touched a wall or a drum. */
   bounced?: boolean;
 }
@@ -59,6 +62,10 @@ export interface Volley {
   t: number;
   n: number;
   finale: boolean;
+  /** Points it has brought. */
+  pts: number;
+  /** Launched during a まつり. */
+  hot?: boolean;
 }
 export interface Thorn { id: number; x: number; y: number; vx: number; vy: number; born: number }
 export interface Bell { x: number; y: number; r: number; cool: number; born: number; c: number }
@@ -156,6 +163,16 @@ export interface State {
   finaleT: number;
   finaleShot: boolean;
   finaleMult: number;
+  /** What a friend is worth: rises with every まつり, in a stage with every quarter of the goal. */
+  level: number;
+  /** Points of all shots so far: they make the last loop strong. */
+  stored: number;
+  /** Seconds without a new lantern. */
+  dry: number;
+  /** Loops in a row that did not fly (festival). */
+  missed: number;
+  liftAt: number;
+  finaleBase: number;
   bestMult: number;
   loopsLeft: number;
   shots: number;
@@ -200,7 +217,7 @@ export const DT = core.DT as number;
 /** Radius of a creature in the rules. */
 export const R = core.R as number;
 export const T = core.T as unknown as Tuning & {
-  crowd: number; finaleMin: number; finaleWait: number; firstLamps: number; charges: number; chargeTime: number; feverCharge: number;
+  crowd: number; crowdRun: number; sparkMin: number; levelMax: number; feverMul: number; finaleMin: number; finaleWait: number; firstLamps: number; charges: number; chargeTime: number; feverCharge: number;
   rescue: number; streakMax: number; streakNeed: number; feverStreak: number; bigN: number; radius: number; radiusBig: number;
   bankMul: number; bankMax: number; joinMul: number; maxRecruits: number; multCap: number; dizzyTime: number; bunchTime: number;
 };
@@ -224,6 +241,8 @@ export interface Flight { state: State; mult: number; pops: number; score: numbe
 export const flight = core.flight as (s: State, pv: Preview, record: true) => Flight;
 export const goalLeft = core.goalLeft as (s: State) => number;
 export const ropeOf = core.ropeOf as (s: State) => number;
+/** What a friend is worth now, before the multiplier of the shot. */
+export const worth = core.worth as (s: State) => number;
 export const hasRope = core.hasRope as (s: State) => boolean;
 export const rescuing = core.rescuing as (s: State) => boolean;
 export const rangeFor = core.rangeFor as (n: number) => number;

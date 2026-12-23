@@ -177,10 +177,10 @@ export const pics = {
     });
   },
   /** Too many in one loop. */
-  crowd: (a: Art, kinds: number[]): Pic => (ctx, t) => {
-    const n = Math.min(9, kinds.length);
-    for (let i = 0; i < n; i++) a.cast.draw(ctx, kinds[i]!, i < T.crowd ? 'squish' : 'dizzy', row(n, 28, i), i < T.crowd ? 0 : -4 + Math.sin(t * 9 + i) * 3, 14, t, { phase: i });
-    const x = row(n, 28, T.crowd) - 14;
+  crowd: (a: Art, kinds: number[], most: number): Pic => (ctx, t) => {
+    const n = Math.min(most + 3, kinds.length), gap = Math.min(28, 252 / n);
+    for (let i = 0; i < n; i++) a.cast.draw(ctx, kinds[i]!, i < most ? 'squish' : 'dizzy', row(n, gap, i), i < most ? 0 : -4 + Math.sin(t * 9 + i) * 3, 14, t, { phase: i });
+    const x = row(n, gap, most) - gap / 2;
     ctx.strokeStyle = '#ff6a7a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, -22); ctx.lineTo(x, 20); ctx.stroke();
   },
   /** Seats left empty: at least three. */

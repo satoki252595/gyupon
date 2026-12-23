@@ -7,7 +7,7 @@ import { drawMult, drawRope, multTier } from '../art/effects';
 import { BOSS_ART } from '../art/pieces';
 import type { FrameInfo } from '../shell';
 import { forecast, type Forecast } from '../sim/forecast';
-import { act, DT, hasRope, hullAround, inPoly, lampsNeeded, LESSONS, preview, R, ropeOf, step, T, type Command, type Ev, type Flyer, type Point, type Preview, type StageMode, type State, type Walker } from '../sim/rules';
+import { act, DT, hasRope, hullAround, inPoly, lampsNeeded, LESSONS, preview, R, ropeOf, step, T, worth, type Command, type Ev, type Flyer, type Point, type Preview, type StageMode, type State, type Walker } from '../sim/rules';
 import { Board } from './board';
 import * as guide from './guide';
 import { drawHud, HudState, type Part, type Seen } from './hud';
@@ -496,6 +496,7 @@ export class Play {
         fx.ring(e.x, e.y, 60, CAST[e.c]!.b, 0.35, 8);
         host.sound('bunch', { pan });
         // on a stage a tied bunch costs a rope as well
+        if (s.mode !== 'tut') { this.hud.pay(s.score - this.paid, e.x, e.y, s.H); this.paid = s.score; }
         this.say(s.cfg.loops ? { ...words.SHOUTS.bunchCost, prio: 2, life: 0.9 } : { ...words.SHOUTS.bunch, prio: 2, life: 0.7 });
         break;
       case 'tie': case 'crowd': fx.star(e.x, e.y, '#ffe27a', 9, 200, 6); this.rumble(5); host.sound('bonk', { pan }); break;
@@ -536,7 +537,17 @@ export class Play {
         host.sound('fever');
         fx.confetti(W, 60);
         for (let i = 0; i < 5; i++) fx.rocket(40 + i * 74, 150, fx.rnd(10, 80), i, 1, i === 2 ? 'heart' : 'ball', i * 0.09);
-        this.say({ ...words.SHOUTS.fever, prio: 4, life: 1.4 });
+        this.hud.beat('level');
+        this.say({ ...words.SHOUTS.fever, sub: words.worthLine(worth(s)), prio: 4, life: 1.4 });
+        break;
+      case 'level':
+        this.hud.beat('level');
+        if (s.mode !== 'run') this.say({ str: words.worthLine(e.n), size: words.PLATE_SIZE, style: 'gold', plate: true, prio: 1, life: 0.8 }); // in a festival the まつり itself says it
+        break;
+      case 'spark':
+        // the last flyer of a small loop turns into a spark and runs from friend to friend
+        fx.ring(e.x, e.y, 60, '#ffe27a', 0.35, 9); fx.rays(e.x, e.y, 60, 12, '#fff6c0', 0.3); fx.star(e.x, e.y, CAST[e.c]!.b, 8, 200, 6);
+        host.sound('bank', { pan });
         break;
       case 'event': this.guest(e); break;
       case 'volley': this.volleyDone(e); break;
@@ -659,7 +670,7 @@ export class Play {
     else if (e.kind === 'norope') this.explain('norope', () => guide.pics.rope(a), { life: 1.2 });
     else if (e.kind === 'small') { host.sound('tickle'); this.say({ ...words.SHOUTS.bigger, sub: `${e.total}ひき → ${T.finaleMin}ひき`, prio: 5, life: 1.1 }); }
     else if (e.kind === 'tickle') this.explain('tickle', () => guide.pics.few(a, kinds.slice(0, 2)), y);
-    else if (e.kind === 'crowd') this.explain('crowd', () => guide.pics.crowd(a, kinds), { prio: 3 });
+    else if (e.kind === 'crowd') this.explain('crowd', () => guide.pics.crowd(a, kinds, s.mode === 'run' ? T.crowdRun : T.crowd), { prio: 3 }, { sub: words.crowdSub(s.mode === 'run') });
     else if (e.kind === 'tie') {
       const set = [...new Set(kinds)];
       this.explain('tie', () => guide.pics.tie(a, set.length ? set : [0, 1], Math.max(1, Math.round(kinds.length / Math.max(1, set.length)))), { prio: 3, ...y });
@@ -996,14 +1007,14 @@ export class Play {
     const slow = s.drawing && !s.spent ? T.slow! : 1;
     for (const f of s.flyers) {
       const vel = T.flySpeed! * (f.giant ? 0.75 : 1) * (f.left < 80 ? 0.45 + 0.55 * (f.left / 80) : 1) * slow;
-      const x = f.x - f.dx * vel * back, y = f.y - f.dy * vel * back;
-      const g = f.giant ? 210 : f.big ? 96 : 68;
+      const x = f.landed ? f.x : f.x - f.dx * vel * back, y = f.landed ? f.y : f.y - f.dy * vel * back;
+      const g = f.giant ? 210 : f.landed ? 130 : f.big ? 96 : 68;
       ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(fx.glows[f.c]!, x - g / 2, y - g / 2, g, g); ctx.globalCompositeOperation = 'source-over';
       if (f.banked) { ctx.strokeStyle = '#8ee8ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, f.r + 7 + Math.sin(t * 34) * 2, 0, TAU); ctx.stroke(); }
       // faces stay upright: lean into the flight, never upside down
       const lean = clamp(f.dx, -1, 1) * 0.5;
       const beat = Math.sin(t * 30 + f.id) * 0.06;
-      cast.draw(ctx, f.c, 'fly', x, y, f.giant ? 44 : f.big ? 22 : 19, t, { acc: true, rot: f.giant ? Math.sin(t * 9) * 0.25 : lean, sx: 1.06 + beat, sy: 0.98 - beat, phase: f.id });
+      cast.draw(ctx, f.c, 'fly', x, y, f.giant ? 44 : f.big ? 22 : 19, t, { acc: true, rot: f.giant ? Math.sin(t * 9) * 0.25 : f.landed ? Math.sin(t * 22) * 0.6 : lean, sx: 1.06 + beat, sy: 0.98 - beat, phase: f.id });
     }
   }
 

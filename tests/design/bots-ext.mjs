@@ -1,6 +1,6 @@
 // Players for the night stages. Stroke / candidates / bunchCandidates are the design's (bots-base.mjs = bots.mjs on core-ext).
 import * as G from './core.mjs';
-import { Stroke, mkRng, candidates, bunchCandidates } from './bots.mjs';
+import { Stroke, mkRng, candidates, bunchCandidates, makeBot as festivalBot } from './bots.mjs';
 const { DT, T } = G;
 const hyp = Math.hypot;
 const gauss = R => Math.sqrt(-2 * Math.log(R() + 1e-12)) * Math.cos(2 * Math.PI * R());
@@ -21,7 +21,7 @@ const W = 150;
 function look(s, cd) {
   const f = G.flight(s, cd);
   const d = progress(f.state) - progress(s);
-  return f.score + f.pops + d * W;
+  return f.paid / s.level + f.pops + d * W;
 }
 const anyBunch = s => s.walkers.some(w => w.bunch);
 function options(s, kmax, stride) {
@@ -35,7 +35,7 @@ function rollout(s, hull, speed) {
   let steps = 0;
   while (!st.done && c.phase === s.phase) { for (const m of st.next()) G.act(c, m); G.step(c); steps++; }
   while (c.flyers.length && steps < 420 && c.phase === s.phase) { G.step(c); steps++; }
-  return (c.score - s.score) * 0.3 + (c.pops - s.pops) + (progress(c) - progress(s)) * 1000;
+  return (c.stored - s.stored) / s.level * 0.3 + (c.pops - s.pops) + (progress(c) - progress(s)) * 1000;
 }
 function ring(s, x, y, r) { return G.circle(s, x, y, r, 28); }
 const near = (s, x, y) => s.walkers.filter(w => !(w.dizzy > 0)).sort((a, b) => hyp(a.x - x, a.y - y) - hyp(b.x - x, b.y - y));
@@ -124,5 +124,9 @@ export function play(stage, H, bot, seed) {
     const v = Math.floor(G.goalValue(s) + 1e-9);
     while (reach.length < v) reach.push([L0 - s.loopsLeft, +s.t.toFixed(1)]);
   }
-  return { reach, win: s.win ? 1 : 0, t: +s.t.toFixed(1), used: L0 - s.loopsLeft, pops: s.pops, left: G.goalLeft(s) };
+  const out = { reach, win: s.win ? 1 : 0, t: +s.t.toFixed(1), used: L0 - s.loopsLeft, pops: s.pops, left: G.goalLeft(s), share: null };
+  if (!s.win) return out;
+  const before = s.score, last = festivalBot('human', seed);      // the finale of a cleared stage: its share of the points
+  while (s.phase !== 'over') { for (const c of last.tick(s)) G.act(s, c); G.step(s); }
+  return { ...out, share: (s.score - before) / s.score };
 }

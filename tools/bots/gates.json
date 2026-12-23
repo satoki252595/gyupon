@@ -1,6 +1,6 @@
 {
   "gates": [
-    {"name":"festival 549: noisy human, median as in the brief","policy":"human","stage":0,"seed":5001,"games":60,"metric":"score","agg":"p50","min":97641,"max":97641},
+    {"name":"festival 549: noisy human, median as in the brief","policy":"human","stage":0,"seed":5001,"games":60,"metric":"score","agg":"p50","min":596639,"max":596639},
     {"name":"festival 549: noisy human / most friends","policy":"human","stage":0,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"maxn"}},
     {"name":"festival 549: noisy human / nearest loop","policy":"human","stage":0,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"nearest"}},
     {"name":"festival 549: noisy human / tester's best habit","policy":"human","stage":0,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"lazy_anyn"}},
@@ -37,7 +37,7 @@
     {"name":"stage 3 549: lazy_oddpoke hardly clears","policy":"lazy_oddpoke","stage":3,"seed":5001,"games":60,"metric":"win","max":0.1},
     {"name":"stage 3 549: lazy_shiny hardly clears","policy":"lazy_shiny","stage":3,"seed":5001,"games":60,"metric":"win","max":0.1},
     {"name":"stage 3 549: lazy_band hardly clears","policy":"lazy_band","stage":3,"seed":5001,"games":60,"metric":"win","max":0.1},
-    {"name":"festival 666: noisy human, median as in the brief","policy":"human","stage":10,"seed":5001,"games":60,"metric":"score","agg":"p50","min":112404,"max":112404},
+    {"name":"festival 666: noisy human, median as in the brief","policy":"human","stage":10,"seed":5001,"games":60,"metric":"score","agg":"p50","min":825124,"max":825124},
     {"name":"festival 666: noisy human / most friends","policy":"human","stage":10,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"maxn"}},
     {"name":"festival 666: noisy human / nearest loop","policy":"human","stage":10,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"nearest"}},
     {"name":"festival 666: noisy human / tester's best habit","policy":"human","stage":10,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"lazy_anyn"}},
@@ -74,7 +74,7 @@
     {"name":"stage 3 666: lazy_oddpoke hardly clears","policy":"lazy_oddpoke","stage":13,"seed":5001,"games":60,"metric":"win","max":0.1},
     {"name":"stage 3 666: lazy_shiny hardly clears","policy":"lazy_shiny","stage":13,"seed":5001,"games":60,"metric":"win","max":0.1},
     {"name":"stage 3 666: lazy_band hardly clears","policy":"lazy_band","stage":13,"seed":5001,"games":60,"metric":"win","max":0.1},
-    {"name":"festival 678: noisy human, median as in the brief","policy":"human","stage":20,"seed":5001,"games":60,"metric":"score","agg":"p50","min":114354,"max":114354},
+    {"name":"festival 678: noisy human, median as in the brief","policy":"human","stage":20,"seed":5001,"games":60,"metric":"score","agg":"p50","min":852359,"max":852359},
     {"name":"festival 678: noisy human / most friends","policy":"human","stage":20,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"maxn"}},
     {"name":"festival 678: noisy human / nearest loop","policy":"human","stage":20,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"nearest"}},
     {"name":"festival 678: noisy human / tester's best habit","policy":"human","stage":20,"seed":5001,"games":200,"metric":"score","agg":"p50","min":1.5,"over":{"policy":"lazy_anyn"}},
@@ -110,6 +110,24 @@
     {"name":"stage 3 678: lazy_sweep hardly clears","policy":"lazy_sweep","stage":23,"seed":5001,"games":60,"metric":"win","max":0.1},
     {"name":"stage 3 678: lazy_oddpoke hardly clears","policy":"lazy_oddpoke","stage":23,"seed":5001,"games":60,"metric":"win","max":0.1},
     {"name":"stage 3 678: lazy_shiny hardly clears","policy":"lazy_shiny","stage":23,"seed":5001,"games":60,"metric":"win","max":0.1},
-    {"name":"stage 3 678: lazy_band hardly clears","policy":"lazy_band","stage":23,"seed":5001,"games":60,"metric":"win","max":0.1}
+    {"name":"stage 3 678: lazy_band hardly clears","policy":"lazy_band","stage":23,"seed":5001,"games":60,"metric":"win","max":0.1},
+    {"name":"festival 549: slow beginner, first まつり by 25 s","policy":"slow_watched","stage":0,"seed":5001,"games":200,"metric":"first25","min":0.9},
+    {"name":"festival 549: slow beginner, second まつり by 62 s","policy":"slow_watched","stage":0,"seed":5001,"games":200,"metric":"second62","min":0.9},
+    {"name":"festival 549: slow beginner, first まつり / all points before it","policy":"slow_watched","stage":0,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
+    {"name":"festival 549: slow beginner, longest stretch with less than 3 % more","policy":"slow_watched","stage":0,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
+    {"name":"festival 549: slow beginner, share of the finale","policy":"slow_watched","stage":0,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
+    {"name":"festival 549: noisy human, share of the finale","policy":"human_watched","stage":0,"seed":5001,"games":200,"metric":"share","agg":"p50","min":0.25,"max":0.45},
+    {"name":"festival 666: slow beginner, first まつり by 25 s","policy":"slow_watched","stage":10,"seed":5001,"games":200,"metric":"first25","min":0.9},
+    {"name":"festival 666: slow beginner, second まつり by 62 s","policy":"slow_watched","stage":10,"seed":5001,"games":200,"metric":"second62","min":0.9},
+    {"name":"festival 666: slow beginner, first まつり / all points before it","policy":"slow_watched","stage":10,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
+    {"name":"festival 666: slow beginner, longest stretch with less than 3 % more","policy":"slow_watched","stage":10,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
+    {"name":"festival 666: slow beginner, share of the finale","policy":"slow_watched","stage":10,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
+    {"name":"festival 666: noisy human, share of the finale","policy":"human_watched","stage":10,"seed":5001,"games":200,"metric":"share","agg":"p50","min":0.25,"max":0.45},
+    {"name":"festival 678: slow beginner, first まつり by 25 s","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"first25","min":0.9},
+    {"name":"festival 678: slow beginner, second まつり by 62 s","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"second62","min":0.9},
+    {"name":"festival 678: slow beginner, first まつり / all points before it","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"rich","agg":"p50","min":3},
+    {"name":"festival 678: slow beginner, longest stretch with less than 3 % more","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"flat","agg":"p50","max":8.05},
+    {"name":"festival 678: slow beginner, share of the finale","policy":"slow_watched","stage":20,"seed":5001,"games":200,"metric":"share","agg":"p50","max":0.5},
+    {"name":"festival 678: noisy human, share of the finale","policy":"human_watched","stage":20,"seed":5001,"games":200,"metric":"share","agg":"p50","min":0.25,"max":0.45}
   ]
 }

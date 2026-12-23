@@ -34,13 +34,15 @@ export const CARDS: Record<CardKey, CardText> = {
   none: { title: 'だれも いない！', sub: 'ぐるっと かこもう', edge: GREY, short: 'だれも いない！' },
   norope: { title: 'なわは おやすみちゅう', sub: 'すこし まつと もどるよ', edge: GREY, short: 'なわ まって！' },
   tickle: { title: 'たりない！', sub: '3びき いじょう まぜて かこもう', edge: GREY, short: 'たりない！' },
-  crowd: { title: 'おおすぎ！', sub: `${T.crowd}ひきまでに しよう`, edge: RED, short: 'おおすぎ！' },
+  crowd: { title: 'おおすぎ！', sub: '', edge: RED, short: 'おおすぎ！' },
   tie: { title: 'おなじ かず！', sub: 'すくない いろを つくろう', edge: RED, short: 'おなじ かず！' },
   giant: { title: 'おおもの きた！', sub: '', edge: GOLD, short: 'おおもの きた！' },
   bell: { title: 'すずが でた！', sub: 'ぶつけて ならそう', edge: GOLD, short: 'すずが でた！' },
   parade: { title: 'ぎょうれつだ！', sub: 'ならびに そって とばそう', edge: GOLD, short: 'ぎょうれつだ！' },
 };
 export const subFor = (c: number): string => throwIt(CAST[c]!.name);
+/** The festival takes more friends in one loop than a stage. */
+export const crowdSub = (run: boolean): string => `${run ? T.crowdRun : T.crowd}ひきまでに しよう`;
 export const OWN_BELL = 'おなじ いろを ぶつけよう';
 export const newcomer = (c: number): string => `${CAST[c]!.name}も きた！`;
 
@@ -77,13 +79,18 @@ export const SHOUTS = {
   bossNo: say('ぽよん', 30, 'sky'),
   twin: say('ふたご！', 40, 'pink'),
   bell: say('ちりーん！', 44, 'gold'),
-  fever: say('まつりだ！', 58, 'pink', 'てんすう 2ばい'),
+  fever: say('まつりだ！', 58, 'pink'),
   goal: say('できた！', 64, 'gold'),
   taught: say('できた！', 60, 'gold', 'まつりへ いこう！'),
   bigger: say('もっと おおきく！', 40, 'gold'),
   giant: say('どすこーい！', 42, 'gold'),
   giantBig: say('どすこーい！', 56, 'gold'),
 } satisfies Record<string, ShoutText>;
+
+/** What a friend is worth now: on the tag of the lantern, and said when it rises. */
+export const worthTag = (n: number): string => `${n}ばい`;
+export const worthLine = (n: number): string => `てんすう ${n}ばい！`;
+export const TAG_SIZE = 17;
 
 /** One line under a newcomer on the strip. */
 export const HELLO = {
@@ -165,6 +172,7 @@ function cards(told: Told, keys: CardKey[], add: Add, card: (title: string, sub:
     const c = CARDS[k];
     if (!told[k]) {
       card(c.title, c.sub);
+      if (k === 'crowd') for (const run of [true, false]) add(crowdSub(run), CARD_SUB, 'white', CARD_W);
       if (k === 'giant' || k === 'giantHit') CAST.forEach((_, i) => add(subFor(i), CARD_SUB, 'white', CARD_W));
     }
     if (c.short) add(c.short, PLATE_SIZE, 'gold', W - 60);
@@ -181,6 +189,8 @@ export const festivalWords = (told: Told, taught: boolean, hello = !taught): Wor
   }
   if (hello) for (const s of Object.values(HELLO)) add(s, HELLO_SIZE, 'white');
   for (const k of ['start', 'gold', 'lamp2', 'bell', 'fever', 'giant', 'giantBig'] as const) shout(SHOUTS[k]);
+  add(worthLine(1).replace('1', N), subSize(SHOUTS.fever.size), 'white', W - 36);
+  add(worthTag(1).replace('1', N), TAG_SIZE, 'white');
   if (!told.lamp) shout(SHOUTS.lamp1);
   cards(told, [...MISTAKES, 'norope', 'nopal', 'chestnut', 'giant', 'giantHit', 'bell', 'parade'], add, card);
   if (!told.parade) card(newcomer(3), '');
@@ -203,6 +213,8 @@ export const stageWords = (m: StageMode, told: Told, met: boolean, bonus: number
   if (!met) card(titleOf(m), tipOf(m));
   add('あと', 18, 'white');
   add(`×${N}`, 18, 'gold');
+  add(worthLine(1).replace('1', '234'), PLATE_SIZE, 'gold', W - 60);
+  add(worthTag(1).replace('1', '234'), TAG_SIZE, 'white');
   shout(SHOUTS.bunchCost);
   if (g.goal?.type === 'twin') shout(SHOUTS.twin);
   if (has('giant')) { shout(SHOUTS.giant); shout(SHOUTS.giantBig); }

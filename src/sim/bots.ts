@@ -13,7 +13,7 @@ import { act, createGame, DT, hasRope, step, type Command } from './rules.ts';
 export type Metrics = Record<string, number>;
 
 export const policies: string[] = ['idle', 'random', 'mash', 'gesture', 'rhythm', 'giantloop', 'giantfast', 'densest', 'maxn', 'nearest', 'greedy', 'planner', 'bank', 'nobank', 'setup', 'human', 'h_maxn', 'h_near', 'h_mindless'];
-policies.push('human_watched', 'human_idle');
+policies.push('slow', 'human_watched', 'human_idle', 'slow_watched');
 const MODES: Mode[] = ['run', 's1', 's2', 's3'];
 export const HEIGHTS = [549, 666, 678] as const;
 
@@ -29,7 +29,7 @@ export function playOne(policy: string, stage: number, seed: number, cfg?: Parti
   const mode = MODES[stage % 10];
   const H = HEIGHTS[Math.floor(stage / 10)];
   if (!policies.includes(policy) || !mode || !H) throw new Error(`no such game: ${policy}, stage ${stage}`);
-  if (policy === 'human_watched' || policy === 'human_idle') return watch(seed, mode, H, policy === 'human_idle', cfg);
+  if (/_(watched|idle)$/.test(policy)) return watch(policy.split('_')[0]!, seed, mode, H, policy.endsWith('_idle'), cfg);
   const r = play(policy, seed, mode, { W: 375, H, cfg });
   const k = r.kinds;
   const loops = Math.max(1, r.loops);
@@ -42,11 +42,16 @@ export function playOne(policy: string, stage: number, seed: number, cfg?: Parti
   };
 }
 
-/** The noisy human with a stopwatch: waits, quiet stretches while playing, worth of the last loop. */
-function watch(seed: number, mode: Mode, H: number, idleFinale: boolean, cfg?: Partial<StageConfig>): Metrics {
+/**
+ * A player with a stopwatch: waits, quiet stretches while playing, worth of the last loop, when the
+ * まつり come, what the first one brings (`rich`: times all before it), and `flat`, the longest stretch in
+ * which the total grows by less than 3 %.
+ */
+function watch(who: string, seed: number, mode: Mode, H: number, idleFinale: boolean, cfg?: Partial<StageConfig>): Metrics {
   const s = createGame(seed, mode, { W: 375, H, cfg });
-  const bot = players.makeBot('human', seed * 7 + 3) as { tick(s: unknown): Command[] };
-  let ropeWait = 0, quiet = 0, still = 0, evAt = 0, at = 0, last = 0, before = 0, fevers = 0;
+  const bot = players.makeBot(who, seed * 7 + 3) as { tick(s: unknown): Command[] };
+  let ropeWait = 0, quiet = 0, still = 0, evAt = 0, at = 0, last = 0, before = 0, fevers = 0, pre = 0, brought = -1;
+  const came: number[] = [], total: number[] = [];
   while (s.phase !== 'over' && s.step < 60 * 130) {
     const playing = s.phase === 'play';
     if (playing || !idleFinale) for (const c of bot.tick(s)) act(s, c);
@@ -54,10 +59,20 @@ function watch(seed: number, mode: Mode, H: number, idleFinale: boolean, cfg?: P
     if (playing && !hasRope(s) && !s.flyers.length) ropeWait += DT;
     for (const e of step(s)) {
       if (e.t === 'finaleStart') before = s.score;
-      if (e.t === 'fever') fevers++;
+      if (e.t === 'fever') { if (!fevers++) pre = s.score; came.push(s.t); }
       if (e.t !== 'spawn' && playing) { quiet = Math.max(quiet, s.t - evAt); evAt = s.t; }
     }
+    if (fevers === 1 && brought < 0 && s.fever <= 0 && !s.flyers.length) brought = s.score - pre;
+    if (s.phase === 'play' && s.score) total.push(s.score);
     if (s.score !== last) { if (playing) still = Math.max(still, s.t - at); last = s.score; at = s.t; }
   }
-  return { ropeWait, quiet, still, fevers, finalePts: s.score - before, score: s.score };
+  let flat = 0;
+  for (let a = 0, b = 0; a < total.length; a++) {
+    while (b < total.length && total[b]! < total[a]! * 1.03) b++;
+    flat = Math.max(flat, (b - a) * DT);
+  }
+  return {
+    ropeWait, quiet, still, fevers, finalePts: s.score - before, score: s.score, share: (s.score - before) / Math.max(1, s.score), flat,
+    first25: Number((came[0] ?? 999) <= 25), second62: Number((came[1] ?? 999) <= 62), rich: Math.max(0, brought) / Math.max(1, pre),
+  };
 }

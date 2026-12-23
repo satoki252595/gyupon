@@ -72,7 +72,7 @@ if (failed) {
 }
 
 function aggregate(values, agg = 'mean') {
-  const v = [...values].sort((a, b) => a - b);
+  const v = values.filter((x) => x !== null).sort((a, b) => a - b);      // null: this game has no such number
   if (agg === 'mean') return v.reduce((a, b) => a + b, 0) / v.length;
   if (agg === 'min') return v[0];
   if (agg === 'max') return v[v.length - 1];
