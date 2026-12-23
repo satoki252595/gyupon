@@ -5,7 +5,10 @@
 import * as core from './core.ts';
 
 export type Point = [number, number];
-export type Mode = 'tut' | 'run' | 's1' | 's2' | 's3';
+type Pos = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type NightMode = `n${1 | 2 | 3}_${Pos}`;
+export type StageMode = 's1' | 's2' | 's3' | NightMode;
+export type Mode = 'tut' | 'run' | StageMode;
 
 export interface Walker {
   id: number;
@@ -42,6 +45,8 @@ export interface Flyer {
   big: boolean;
   giant: boolean;
   stuck: boolean;
+  /** Touched a wall or a drum. */
+  bounced?: boolean;
 }
 export interface Volley {
   id: number;
@@ -58,7 +63,28 @@ export interface Volley {
 export interface Thorn { id: number; x: number; y: number; vx: number; vy: number; born: number }
 export interface Bell { x: number; y: number; r: number; cool: number; born: number; c: number }
 export interface Giant { x: number; y: number; c: number; r: number; hits: number; born: number; last: number }
-export interface Goal { type: 'pop' | 'bell' | 'giant' | 'combo'; n: number; mult?: number }
+export type PropGoal = 'balloon' | 'drum' | 'gate' | 'wake' | 'light' | 'carry' | 'boss' | 'parade' | 'gang' | 'twin' | 'smash';
+export interface Goal { type: 'pop' | 'bell' | 'giant' | 'combo' | 'bank' | PropGoal; n: number; mult?: number }
+export type PieceKind = 'balloon' | 'drum' | 'gate' | 'sleeper' | 'lantern' | 'mikoshi' | 'shrine' | 'boss';
+export type BossNeed = 'colour' | 'bounce' | 'pal';
+/** A piece on the board. */
+export interface Prop {
+  id: number;
+  t: PieceKind;
+  x: number;
+  y: number;
+  r: number;
+  /** Colour it belongs to, -1 = any. */
+  c: number;
+  /** Direction of a gate's opening. */
+  a: number;
+  hp: number;
+  need: BossNeed | null;
+  sway: number;
+  /** Seconds until it is back; > 0 = not there. */
+  off: number;
+  phase: number;
+}
 export interface StageConfig {
   time: number;
   loops?: number;
@@ -71,6 +97,15 @@ export interface StageConfig {
   strictBell?: boolean;
   moveBell?: boolean;
   rope?: number;
+  // night stages (stages.ts, data)
+  night?: number;
+  pos?: number;
+  name?: string;
+  line?: string;
+  card?: [string, string];
+  pieces?: { t: PieceKind; u: number; v: number; c?: number; need?: BossNeed }[];
+  /** Ropes left for two and three stars. */
+  stars?: [number, number];
 }
 export interface State {
   seed: number;
@@ -83,6 +118,8 @@ export interface State {
   herdMax: number;
   reach: number;
   rng: number;
+  /** Guests that have come so far. */
+  evIdx: number;
   step: number;
   t: number;
   nextId: number;
@@ -101,8 +138,14 @@ export interface State {
   giants: number;
   bells: number;
   fever: number;
+  /** How long this fever lasts. */
+  feverLen: number;
   fevers: number;
-  /** Festival, before its first fever: lanterns lit so far, 0..T.firstLamps. */
+  props: Prop[];
+  prog: Record<PropGoal, number>;
+  /** Ropes given as a help after losses (set by the page). */
+  bonus?: number;
+  /** Festival lanterns lit so far, 0..lampsNeeded(s). */
   lamps: number;
   path: Point[] | null;
   len: number;
@@ -157,10 +200,11 @@ export const DT = core.DT as number;
 /** Radius of a creature in the rules. */
 export const R = core.R as number;
 export const T = core.T as unknown as Tuning & {
-  crowd: number; finaleMin: number; finaleWait: number; feverTime: number; firstLamps: number; firstFeverTime: number; charges: number; chargeTime: number; feverCharge: number;
+  crowd: number; finaleMin: number; finaleWait: number; firstLamps: number; charges: number; chargeTime: number; feverCharge: number;
   rescue: number; streakMax: number; streakNeed: number; feverStreak: number; bigN: number; radius: number; radiusBig: number;
   bankMul: number; bankMax: number; joinMul: number; maxRecruits: number; multCap: number; dizzyTime: number; bunchTime: number;
 };
+export const PIECE = core.PIECE as unknown as Record<PieceKind, { r: number; blast?: number }>;
 export const STAGES = core.STAGES as unknown as Record<Mode, StageConfig>;
 export const LESSONS = core.LESSONS as unknown as { need: number; say: string; loop: number[]; who: number[][] }[];
 /** Festival ranks: [score, name]. */
@@ -172,6 +216,12 @@ export const act = core.act as (s: State, cmd: Command) => State;
 export const step = core.step as (s: State) => Ev[];
 export const preview = core.preview as (s: State, path: Point[] | null) => Preview;
 export const inPoly = core.inPoly as (x: number, y: number, poly: Point[]) => boolean;
+export const goalValue = core.goalValue as (s: State) => number;
+/** Lanterns the next fever needs, or that brought the running one. */
+export const lampsNeeded = core.lampsNeeded as (s: State) => number;
+export interface Flight { state: State; mult: number; pops: number; score: number; paths: { id: number; c: number; pts: Point[] }[]; events: Ev[] }
+/** What a previewed shot does while the herd stands still, through the real physics. */
+export const flight = core.flight as (s: State, pv: Preview, record: true) => Flight;
 export const goalLeft = core.goalLeft as (s: State) => number;
 export const ropeOf = core.ropeOf as (s: State) => number;
 export const hasRope = core.hasRope as (s: State) => boolean;

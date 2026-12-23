@@ -17,9 +17,10 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const D = design as Any;
 const HEIGHTS = [549, 666, 678, 830];
 const MODES = ['run', 's1', 's2', 's3', 'tut'] as const;
+const NIGHTS = Object.keys(own.STAGES).filter((m) => m.startsWith('n')) as own.Mode[];
 
 /** Plays both sides; `commands` sees the design's state only. */
-function same(seed: number, mode: (typeof MODES)[number], H: number, ticks: number, commands: (s: Any, tick: number) => own.Command[]): number {
+function same(seed: number, mode: own.Mode, H: number, ticks: number, commands: (s: Any, tick: number) => own.Command[]): number {
   const a = D.createGame(seed, mode, { W: 375, H });
   const b = own.createGame(seed, mode, { W: 375, H });
   let events = 0;
@@ -60,14 +61,19 @@ function finger(seed: number): (s: Any) => own.Command[] {
 
 describe('parity with the design', () => {
   it('the copy in tests/design is the version the game was built from', () => {
-    const text = readFileSync(join(import.meta.dirname, 'design/core.mjs'), 'utf8');
-    expect(createHash('sha256').update(text).digest('hex').slice(0, 12)).toBe(own.CORE_ID);
+    const text = ['core', 'stages'].map((f) => readFileSync(join(import.meta.dirname, `design/${f}.mjs`), 'utf8'));
+    expect(createHash('sha256').update(text.join('')).digest('hex').slice(0, 12)).toBe(own.CORE_ID);
   });
 
   it('200 seeds with random fingers, all modes and heights', () => {
     let events = 0;
     for (let seed = 1; seed <= 200; seed++) events += same(seed, MODES[seed % 5]!, HEIGHTS[seed % 4]!, 1500, finger(seed));
     expect(events).toBeGreaterThan(5000);
+  }, 60_000);
+
+  it('all 24 night stages, random fingers', () => {
+    expect(NIGHTS).toHaveLength(24);
+    NIGHTS.forEach((mode, i) => { for (let k = 0; k < 3; k++) same(900 + i * 3 + k, mode, HEIGHTS[(i + k) % 4]!, 1500, finger(i * 3 + k)); });
   }, 60_000);
 
   it('whole games of a careful player, to the end', () => {
