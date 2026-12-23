@@ -257,6 +257,8 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
   // a phone held sideways leaves no room for the plaza
   watchTurn(viewport.root, () => lifecycle?.pause('user'));
 
+  document.getElementById('boot')?.remove(); // the words that stood there while the script was loading
+
   registerDebug(
     { loop, fps, viewport, audio, quality, repaints, ...(guard ? { gl: guard } : {}), lifecycle: () => lifecycle },
     {

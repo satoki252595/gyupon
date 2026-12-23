@@ -167,8 +167,9 @@ class Gyupon implements Game {
       },
     });
     // whoever is new finds one big button, until the first festival is over
-    const fresh = d.runs === 0, day = today(), wear = d.dex.fresh.length > 0;
+    const fresh = d.runs === 0, wear = d.dex.fresh.length > 0;
     this.menuButtons = () => {
+      const day = today(); // it may be another one when the page comes back
       this.ui.show([
         ...(open ? [[{ label: 'つづきから', cls: 'gy-big', onTap: () => this.tapped(() => this.resumeOpen()) }]] : []),
         [{ label: 'まつりへ いく！', cls: open ? 'gy-blue' : 'gy-big', onTap: () => this.tapped(() => this.begin('run')) }],
@@ -280,7 +281,7 @@ class Gyupon implements Game {
 
   private finish(s: State): void {
     const d = this.app.save.data;
-    const day = this.day && dayKey(this.day), daily = d.daily, earned = credit(d.dex, s, today()[1], this.play?.gold);
+    const day = this.day && dayKey(this.day), daily = d.daily, earned = credit(d.dex, s, (this.day ?? today())[1], this.play?.gold);
     this.info = { best: d.best, newBest: false, way: this.play?.way ?? 1, earned, next: nextItem(d.dex), wear: d.dex.wear, snow: this.snow };
     if (this.day && day) {
       // a day has its own best, which never counts as the best of all
@@ -485,6 +486,7 @@ class Gyupon implements Game {
   onResume(): void {
     this.app.soundButton.show(this.screen !== 'play');
     this.app.pauseButton.show(this.screen === 'play');
+    if (this.screen === 'menu') this.menuButtons();
   }
   pauseActions(): { label: string; onTap: () => void; sure?: string }[] {
     if (this.screen !== 'play') return [];
@@ -516,7 +518,7 @@ class Gyupon implements Game {
     const d = this.app.save.data;
     const { fx, cast, text, guests, pieces } = this.paints.art;
     return {
-      screen: this.screen, core: CORE_ID, best: d.best, taught: d.taught, good: d.good, runs: d.runs, open: !!d.open, stages: d.stages, day: this.day && dayKey(this.day), dex: d.dex, daily: d.daily, shareReady: this.share.ready, card: this.info.card ?? null,
+      screen: this.screen, core: CORE_ID, best: d.best, taught: d.taught, good: d.good, runs: d.runs, open: !!d.open, stages: d.stages, day: this.day && dayKey(this.day), dex: d.dex, daily: d.daily, shareReady: this.share.ready, gift: this.info.card ?? null,
       view: this.view, sparks: fx.count(), prepainted: this.prepaint.ready, dropped: this.prepaint.dropped, rehearsed: this.rehearsal.done, letters: text.painted, letterBytes: text.bytes, sheets: Object.fromEntries([...cast.atlases, ...text.sheets, guests.atlas, pieces.atlas].map((x) => [x.name, +(x.bytes / 1e6).toFixed(1)])), paintBytes: [...cast.atlases, ...text.sheets, guests.atlas, pieces.atlas].reduce((n, x) => n + x.bytes, 0),
       ...(s ? {
         mode: s.mode, t: s.t, step: s.step, phase: s.phase, win: s.win, score: s.score, pops: s.pops, herd: s.walkers.length, flyers: s.flyers.length, fever: s.fever,
