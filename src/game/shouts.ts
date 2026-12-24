@@ -21,6 +21,8 @@ export interface Shout {
   life: number;
   /** Fixed height instead of a free band. */
   y?: number;
+  /** Height and radius of the thing it speaks of: it is never laid over that. */
+  keep?: readonly [y: number, r: number];
   /** Draws the reason around (0,0), about 280 x 46. */
   pic?: (ctx: Ctx, age: number) => void;
   /** One short line on a small plate. */
@@ -29,8 +31,10 @@ export interface Shout {
   edge?: string;
   /** Called once, when it has been on the screen long enough to be read. */
   onRead?: () => void;
+  /** Called when a new stroke pushed it away before that. */
+  onCut?: () => void;
 }
-interface Live extends Shout { t: number; y: number }
+interface Live extends Shout { t: number; y: number; hushed?: boolean }
 
 const halfOf = (s: Shout): number => (s.pic ? CARD_H / 2 : s.plate ? s.size * 0.5 + 12 : s.size * 0.55);
 const lowOf = (s: Shout): number => (s.sub && !s.pic ? s.size * 0.6 + 40 : halfOf(s));
@@ -49,6 +53,7 @@ export class Shouts {
   lid = 0;
 
   clear(): void {
+    this.leave();
     this.now = this.next = null;
   }
 
@@ -71,7 +76,7 @@ export class Shouts {
   /** A new loop begins: cards of the last one step aside. */
   hush(): void {
     const cur = this.now;
-    if (cur && cur.prio <= 3 && cur.t > 0.35) cur.life = Math.min(cur.life, cur.t + 0.18);
+    if (cur && cur.prio <= 3 && cur.t > 0.35) { cur.life = Math.min(cur.life, cur.t + 0.18); cur.hushed = true; }
     if (this.next && this.next.prio < 3) this.next = null;
   }
 
@@ -82,21 +87,35 @@ export class Shouts {
     if (cur.onRead && cur.t >= READ) { const f = cur.onRead; delete cur.onRead; f(); }
     if (this.next && cur.t >= LEAST && this.next.prio >= cur.prio) this.show(this.next);
     else if (cur.t >= cur.life) {
+      this.leave();
       this.now = null;
       if (this.next) this.show(this.next);
     }
   }
 
+  /** The one on the screen goes. */
+  private leave(): void {
+    const cur = this.now;
+    if (cur?.hushed && cur.onRead) cur.onCut?.(); // onRead is still there: it was not read
+  }
+
   private show(s: Shout): void {
+    this.leave();
     this.next = null;
     const H = this.H;
     const half = halfOf(s), low = lowOf(s);
-    const bands = [108 + this.lid + half, H * 0.45, H - 20 - low];
+    const top = 108 + this.lid + half;
+    let bands = [top, H * 0.45, H - 20 - low];
+    if (s.keep) {
+      if (this.lid) bands = bands.map((b) => Math.max(top, b)); // as below
+      const [at, r] = s.keep, room = (b: number): number => Math.abs(b - at) - half - r, free = bands.filter((b) => room(b) >= 0);
+      bands = free.length ? free : [bands.reduce((p, b) => (room(b) > room(p) ? b : p))];
+    }
     let y = s.y ?? bands[0]!;
     if (s.y === undefined) {
       let best = -1;
       for (const b of bands) {
-        const d = Math.min(300, ...this.focus.map((f) => Math.abs(f - b))) + (b === bands[0] ? 50 : 0);
+        const d = Math.min(300, ...this.focus.map((f) => Math.abs(f - b))) + (b === top ? 50 : 0);
         if (d > best) { best = d; y = b; }
       }
     }

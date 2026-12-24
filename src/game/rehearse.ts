@@ -27,7 +27,7 @@ export class Rehearsal {
     this.practice = practice;
     // nobody hears it, nothing is saved
     const quiet = (): void => undefined;
-    this.host = { ...host, sound: quiet, heat: quiet, onGood: quiet, onSeen: quiet, onTold: quiet, duck: quiet, onTaught: quiet, onOver: quiet, good: () => 0, seen: () => ({ rope: true, streak: true, store: true, fever: true }), told: () => ({}), beat: () => null };
+    this.host = { ...host, sound: quiet, heat: quiet, onGood: quiet, onSeen: quiet, onTold: quiet, onCut: () => 0, duck: quiet, onTaught: quiet, onOver: quiet, good: () => 0, seen: () => ({ rope: true, streak: true, store: true, fever: true }), told: () => ({}), beat: () => null };
     this.scenes = [];
   }
 

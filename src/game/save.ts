@@ -26,6 +26,8 @@ export interface SaveData {
   seen: Seen;
   /** Cards that were shown in full: each explains itself once. */
   cards: Told;
+  /** How often a stroke pushed a card (or the card of a stage) away unread. */
+  cuts: Record<string, number>;
   stages: Partial<Record<Mode, StageRecord>>;
   /** Separate switches of the menu. */
   music: boolean;
@@ -40,7 +42,7 @@ export interface Daily { day: string; best: number; stamps: number; last: string
 
 export const saveOptions: SaveOptions<SaveData> = {
   version: 2,
-  defaults: () => ({ best: 0, runs: 0, taught: false, good: 0, seen: {}, cards: {}, stages: {}, music: true, effects: true, open: null, dex: newDex(), daily: { day: '', best: 0, stamps: 0, last: '' } }),
+  defaults: () => ({ best: 0, runs: 0, taught: false, good: 0, seen: {}, cards: {}, cuts: {}, stages: {}, music: true, effects: true, open: null, dex: newDex(), daily: { day: '', best: 0, stamps: 0, last: '' } }),
   migrations: {
     // version 2 brought the presents: friends were not counted before, a festival has about 450
     1: (d) => { const runs = typeof d.runs === 'number' && d.runs > 0 ? d.runs : 0; return { ...d, dex: { ...newDex(), c: { ...newDex().c, pops: runs * 450, runs } } }; },
@@ -48,6 +50,7 @@ export const saveOptions: SaveOptions<SaveData> = {
   check: (d) => {
     if (!playable(d.open)) d.open = null;
     d.dex = checkDex(d.dex);
+    for (const [k, n] of Object.entries(d.cuts)) if (!Number.isFinite(n)) delete d.cuts[k];
     const day = d.daily as Partial<Record<keyof Daily, unknown>>, num = (x: unknown): number => (typeof x === 'number' && x > 0 && Number.isFinite(x) ? Math.floor(x) : 0);
     d.daily = { day: parseDay(day.day) ? String(day.day) : '', best: num(day.best), stamps: num(day.stamps), last: parseDay(day.last) ? String(day.last) : '' };
     for (const [m, r] of Object.entries(d.stages)) if (!STAGES[m as Mode] || !Number.isFinite(r?.stars) || !Number.isFinite(r?.best)) delete d.stages[m as Mode];

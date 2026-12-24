@@ -44,6 +44,8 @@ export interface Host {
   /** Cards this player has read. */
   told(): words.Told;
   onTold(k: keyof words.Told): void;
+  /** A stroke pushed this card away unread; returns how often that has happened. */
+  onCut(key: string): number;
   /** Push the music down for a moment. */
   duck(d: { db: number; holdS: number; releaseS: number }): void;
   onTaught(): void;
@@ -129,7 +131,7 @@ export class Play {
     this.s = s;
     this.host = host;
     this.goldT = s.mode === 'run' ? goldAt(s.seed) : null;
-    this.cards = new Cards(this.shouts, () => host.told(), (k) => host.onTold(k));
+    this.cards = new Cards(this.shouts, () => host.told(), (k) => host.onTold(k), (k) => host.onCut(k));
     this.hud = new HudState(host.seen(), (p) => host.onSeen(p));
     this.hud.onStored = () => host.sound('store');
     this.hud.onTick = (step) => host.sound('tick', { step, gain: 1.2 });
@@ -165,7 +167,7 @@ export class Play {
     this.say({ str: lineOf(m), over: nameOf(m), sub: `なわは ${s.loopsLeft}ほん`, size: words.GOAL_SIZE, style: 'gold', prio: 4, life: 1.7, y: s.H * 0.4 });
     let t = 1.75;
     if (s.bonus) { this.intro.push({ t, f: () => { this.host.sound('store'); this.say({ ...words.SHOUTS.help, sub: `+${s.bonus}ほん`, prio: 4, life: 1.2, y: s.H * 0.4 }); } }); t += 1.25; }
-    if (first) this.intro.push({ t, f: () => this.cards.show(this.card(titleOf(m), tipOf(m), stagePic(this.host.art(), m), { life: 4.5, prio: 3 }), onMet) });
+    if (first) this.intro.push({ t, f: () => this.cards.show(m, this.card(titleOf(m), tipOf(m), stagePic(this.host.art(), m), { life: 4.5, prio: 3 }), onMet) });
   }
 
   // ------------------------------------------------------------ commands
@@ -419,11 +421,12 @@ export class Play {
   private remind(): void {
     const { s } = this, { giant, bell } = s;
     if (s.phase !== 'play' || !(giant || bell) || !this.cards.free || this.shouts.now || this.hud.hello || s.drawing || s.flyers.length) return;
-    if (giant && !this.cards.isTold('giant') && s.t - giant.born > 1) this.introduce('giant', giant.c);
-    else if (bell && !this.cards.isTold('bell') && s.t - bell.born > 1) this.introduce('bell', bell.c);
+    if (giant && !this.cards.isTold('giant') && s.t - giant.born > 1) this.introduce('giant', giant);
+    else if (bell && !this.cards.isTold('bell') && s.t - bell.born > 1) this.introduce('bell', bell);
   }
-  private introduce(kind: 'giant' | 'bell', c: number): void {
-    const { s } = this, a = this.host.art(), o = { prio: 3, life: 1.9 };
+  /** Its card or plate, beside it and never over it. */
+  private introduce(kind: 'giant' | 'bell', { c, y, r }: { c: number; y: number; r: number }): void {
+    const { s } = this, a = this.host.art(), o: Partial<Shout> = { prio: 3, life: 1.9, keep: [y, r + 4] };
     if (kind === 'giant') this.explain('giant', () => guide.pics.giant(a, c), o, { sub: words.subFor(c) });
     else this.explain('bell', () => guide.pics.bell(a, s.cfg.strictBell ? c : null), o, s.cfg.strictBell ? { sub: words.OWN_BELL } : {});
   }
@@ -715,8 +718,8 @@ export class Play {
     if (e.kind === 'giant') {
       this.rumble(8);
       if (s.giant) { a.fx.puff(s.giant.x, s.giant.y + 30, 10, 16); a.fx.ring(s.giant.x, s.giant.y, 80, '#fff', 0.5, 8); }
-      this.introduce('giant', e.c);
-    } else if (e.kind === 'bell') this.introduce('bell', e.c);
+      if (s.giant) this.introduce('giant', s.giant);
+    } else if (e.kind === 'bell') { if (s.bell) this.introduce('bell', s.bell); }
     else if (e.newcomer >= 0) this.explain('parade', () => guide.pics.parade(a, e.newcomer), o, { title: words.newcomer(e.newcomer), short: words.newcomer(e.newcomer) });
     else this.explain('parade', () => guide.pics.parade(a, s.walkers.find((w) => w.par)?.c ?? 0), o);
   }

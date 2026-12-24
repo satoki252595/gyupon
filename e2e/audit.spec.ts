@@ -196,3 +196,39 @@ test.describe('a slow line', () => {
     await expect.poll(async () => (await files()).some((f) => f.startsWith('title')), { timeout: 15_000 }).toBe(true);
   });
 });
+
+test.describe('the card of a giant or a bell never lies on it', () => {
+  for (const [from, to] of [[1, 5], [6, 10]] as const) test(`first festivals ${from} to ${to}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await seen(page, { taught: true });
+    await open(page, '&quality=off');
+    await startGame(page);
+    let cards = 0, frames = 0;
+    for (let seed = from; seed <= to; seed++) {
+      const r = await page.evaluate((seed) => {
+        interface Guest { y: number; r: number }
+        const g = window.__dbg as unknown as Dbg & { freeze(on: boolean): void; bot(n: string): void; raw(): { phase: string; giant: Guest | null; bell: Guest | null }; state(): { screen: string; saying: string | null; sayAt: [number, number] | null } };
+        g.data({ runs: 0, cards: {}, cuts: {}, good: 0, seen: {} } as object);
+        g.freeze(true); g.start(seed, 0); g.bot('slow');
+        const bad: string[] = [];
+        let was = '', cards = 0, frames = 0;
+        for (let i = 0; i < 4000; i++) {
+          g.step(was ? 1 : 6); // every frame while one is up
+          const s = g.raw();
+          if (s.phase !== 'play') break;
+          const { saying, sayAt } = g.state(), on = saying?.startsWith('おおもの') ? s.giant : saying?.startsWith('すずが') ? s.bell : null;
+          if (on && saying !== was) cards++;
+          was = on ? saying! : '';
+          if (!on || !sayAt) continue;
+          frames++;
+          if (on.y + on.r > sayAt[0] && on.y - on.r < sayAt[1]) bad.push(`seed ${seed} step ${i}: ${saying} ${sayAt} on ${on.y}`);
+        }
+        return { bad: bad.slice(0, 5), cards, frames };
+      }, seed);
+      expect(r.bad).toEqual([]);
+      cards += r.cards; frames += r.frames;
+    }
+    expect(cards).toBeGreaterThan(8);
+    expect(frames).toBeGreaterThan(300);
+  });
+});
