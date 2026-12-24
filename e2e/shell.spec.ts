@@ -4,9 +4,9 @@
  * stays valid whatever is played; e2e/game.spec.ts is the part that goes with the game. The game
  * draws with Canvas 2D: there is no WebGL context to lose, emptied canvases are tested instead.
  */
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { canvasRect, open, setHidden, shell, START, startGame, watchProblems } from './helpers';
+import { canvasRect, open, setHidden, shell, START, startGame, watchProblems, test } from './helpers';
 
 const RESUME = 'タップで さいかい';
 const audio = (page: Parameters<typeof shell>[0]) => page.evaluate(() => window.__dbg!.audio() as { state: string });

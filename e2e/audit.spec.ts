@@ -1,8 +1,8 @@
 /** What an audit of the game found, so that it does not come back: music, labels, double taps, hidden buttons, the slow line. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
 import { ITEMS } from '../src/game/dex';
-import { open, startGame } from './helpers';
+import { open, startGame, test } from './helpers';
 
 interface S { screen: string; mode: string; open: boolean; gift: { x: number; y: number; w: number; h: number } | null; view: { k: number; oy: number } }
 interface Dbg { poke(p: object): void; speed(n: number): number; step(n: number): void; daily(): void; start(seed: number, stage: number): void; screen(n: string): string; data(p?: object): { effects: boolean; music: boolean; open: unknown } }

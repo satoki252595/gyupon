@@ -1,7 +1,7 @@
 /** The game itself, played with a real pointer on the production build. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { open, setHidden, shell, startGame, watchProblems } from './helpers';
+import { open, setHidden, shell, startGame, watchProblems, test } from './helpers';
 
 type P = [number, number];
 interface S { screen: string; mode: string; phase: string; t: number; step: number; score: number; pops: number; lesson: number; saying: string | null; view: { k: number; ox: number; oy: number }; H: number; ropes: number; good: number; best: number; taught: boolean; open: boolean; flyers: number }

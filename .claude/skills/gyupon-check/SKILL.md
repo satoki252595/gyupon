@@ -28,6 +28,8 @@ Run from the repository root. Prefix long commands with `nice -n 10`; at most 4 
    `npm run rehearse -- --prev=<build that is live now>`.
 
 Rules that keep it working
+- No test makes a sound: open browsers only with `launch()` of `tools/browser.mjs`, and take `test` from `e2e/helpers.ts`
+  (both silence every page, `tools/silence.mjs`). Never play a sound file through the speakers.
 - `src/sim/` has no DOM, no clock, no `Math.random`; imports there end in `.ts` (Node runs them).
 - Every localStorage key and cache name goes through `ownKey()`.
 - One pixel read per frame at most while somebody plays (`src/shell/repaint.ts`): each costs 1.7 ms on an iPhone.

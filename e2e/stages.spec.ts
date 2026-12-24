@@ -1,7 +1,7 @@
 /** The way through the stages: what opens, what is kept, and the map itself. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { open, startGame, watchProblems } from './helpers';
+import { open, startGame, watchProblems, test } from './helpers';
 
 interface S { screen: string; mode: string; phase: string; stageRopes: number; loopsLeft: number; core: string; stages: Record<string, { stars: number; best: number; lost?: number }> }
 interface Dbg { poke(p: object): void; raw(): { cfg: { time?: number }; prog: Record<string, number> }; speed(n: number): number }

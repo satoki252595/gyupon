@@ -20,7 +20,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
-  workers: 4,
+  workers: Number(process.env.TEST_WORKERS ?? 1), // each is a browser of its own
   reporter: [['list']],
   use: {
     baseURL: `http://127.0.0.1:${PORT}${game.publicBase}`,
@@ -35,7 +35,7 @@ export default defineConfig({
         deviceScaleFactor: s.dpr,
         hasTouch: true,
         isMobile: true,
-        launchOptions: browserName === 'chromium' ? { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : {},
+        launchOptions: browserName === 'chromium' ? { args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : {},
       },
     })),
   ),

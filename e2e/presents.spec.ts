@@ -1,7 +1,7 @@
 /** What brings a player back: presents, the book of them, the festival of the day, the picture. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { open, setHidden, startGame, watchProblems } from './helpers';
+import { open, setHidden, startGame, watchProblems, test } from './helpers';
 
 interface S { screen: string; mode: string; phase: string; day: string | null; best: number; runs: number; shareReady: boolean; gift: { x: number; y: number; w: number; h: number } | null; view: { k: number }; dex: { wear: (string | null)[]; got: string[]; fresh: string[]; c: { pops: number } }; daily: { day: string; best: number; stamps: number; last: string }; stages: Record<string, { stars: number }> }
 interface Dbg { poke(p: object): void; raw(): { seed: number; cfg: { events: string[]; pieces?: object[]; thorns?: number } }; speed(n: number): number; step(n: number): void; daily(): void; start(seed: number, stage: number): void; screen(n: string): string }
