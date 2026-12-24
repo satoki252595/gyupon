@@ -39,7 +39,17 @@ npm run build && npm run serve     # production build on http://localhost:8080
 `src/shell/app.ts` wires everything; a game supplies one `Game` object (see `src/game/main.ts`).
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 
-Nothing is published: the Pages workflow is manual and switched off. Licences: `LICENSES.md`.
+Licences: `LICENSES.md`.
+
+## Release
+
+Play: https://satoki252595.github.io/gyupon/
+
+- Publish what is on `main`: `gh workflow run deploy.yml --ref main`, then tag the commit (`v1.0.0`, `v1.0.1`, ...).
+  The workflow never starts by itself, and does nothing unless the repository variable `PAGES_ENABLED` is `yes`.
+- Roll back: run it with the tag of the previous release, `gh workflow run deploy.yml --ref main -f ref=v1.0.0`.
+  (Start it on `main`: GitHub lets only the default branch publish to Pages.)
+- Which build is live: `game-build` in the source of the page.
 
 ## What a loop is worth
 

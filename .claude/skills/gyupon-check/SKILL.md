@@ -35,4 +35,4 @@ Rules that keep it working
 - One pixel read per frame at most while somebody plays (`src/shell/repaint.ts`): each costs 1.7 ms on an iPhone.
 - Pictures stay under 100 MB at 440x796: letters belong to a screen (`words.ts`, `prepaint.ts`), pieces to a stage.
 - A new save format: raise `version` in `createSave` and add a migration; never change an old one.
-- Publishing is the owner's decision: the Pages workflow is off, do not switch it on.
+- Publishing is the owner's decision, for every release anew: do not start the `deploy` workflow without it. How: README, "Release".
