@@ -135,6 +135,8 @@ const scenarios = {
       localStorage.setItem('other-game-save', 'x');
     });
     await startGame(page);
+    // something worth keeping: a best score and a cleared stage
+    await page.evaluate(() => window.__dbg.data({ best: 4321, taught: true, good: 5, stages: { s1: { stars: 2, best: 999 } } }));
     const before = dataOf(await save(page));
     h.dir = B;
     await update(page);
@@ -150,7 +152,8 @@ const scenarios = {
     must(s.own.includes(`${GAME.prefix}shell-${idOf(B)}`), 'only the shell of the next build is left');
     must(s.caches.includes('other-game-shell'), "another game's cache is untouched");
     must((await page.evaluate(() => localStorage.getItem('other-game-save'))) === 'x', "another game's save is untouched");
-    must(dataOf(await save(page)) === before, 'the save survived the update');
+    const now = await save(page);
+    for (const [k, v] of Object.entries(JSON.parse(before))) must(JSON.stringify(now.data[k]) === JSON.stringify(v), `the save survived the update: ${k}`);
     h.down = true;
     await page.reload();
     must((await buildOf(page)) === idOf(B), 'the next build plays offline');
@@ -200,6 +203,27 @@ const scenarios = {
     await page.reload();
     await arrives(ctx, page, h, B, notes);
   },
+  async 'a shell that another game deleted comes back by itself'({ page, h }) {
+    h.dir = B;
+    await visit(page, h);
+    await installed(page, B);
+    const gone = () => page.evaluate(async (p) => { for (const n of await caches.keys()) if (n.startsWith(`${p}shell-`)) await caches.delete(n); }, GAME.prefix);
+    const files = () => page.evaluate(async (p) => { const n = (await caches.keys()).find((k) => k.startsWith(`${p}shell-`)); return n ? (await (await caches.open(n)).keys()).length : 0; }, GAME.prefix);
+    const all = await files();
+    await gone();
+    // a refill that fails half way leaves nothing half done
+    h.fail = /^icons\/icon-512/;
+    await visit(page, h);
+    await page.waitForTimeout(800);
+    must((await files()) === 0, 'a failed refill stores nothing');
+    h.fail = null;
+    await visit(page, h);
+    await until('the shell is whole again', async () => (await files()) === all);
+    h.down = true;
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg);
+    must((await buildOf(page)) === idOf(B), 'it plays offline again');
+  },
   async 'a failed first install leaves a page that works online'({ page, h }) {
     h.fail = /^icons\/icon-512/;
     await visit(page, h);
@@ -227,12 +251,16 @@ const scenarios = {
     await visit(page, h);
     await installed(page, B);
     await startGame(page);
-    const before = dataOf(await save(page));
+    // something worth keeping: a best score and a cleared stage
+    await page.evaluate(() => window.__dbg.data({ best: 4321, taught: true, good: 5, stages: { s1: { stars: 2, best: 999 } } }));
+    const was = await save(page), before = dataOf(was);
     h.dir = A;
     await visit(page, h);
     page = await arrives(ctx, page, h, A, notes);
     await installed(page, A);
-    must(dataOf(await save(page)) === before, 'the save survived the rollback');
+    // an older version cannot read a newer save: it is kept beside it, whole
+    const back = await save(page), kept = back.v === was.v ? back : await page.evaluate(([p, v]) => JSON.parse(localStorage.getItem(`${p}save-bak-v${v}`)), [GAME.prefix, was.v]);
+    must(dataOf(kept) === before, 'the save survived the rollback');
     h.down = true;
     await page.reload();
     must((await buildOf(page)) === idOf(A), 'and it plays offline');

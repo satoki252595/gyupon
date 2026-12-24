@@ -26,9 +26,10 @@ const file = (name, gates) => {
   return f;
 };
 try {
-  const own = run();
+  // `npm run bots` plays all gates; a few of them are enough to test the runner
+  const own = run('--only=stage 1');
   console.log(own.out);
-  check('the gates of this repository pass', own.code === 0);
+  check('the first gates of this repository pass', own.code === 0);
 
   const metric = Object.keys((await import('../../src/sim/bots.ts')).playOne(policies[0], 1, 1))[0];
   const base = { policy: policies[0], stage: 1, games: 5, metric };
@@ -43,8 +44,8 @@ try {
 
   const a = path.join(dir, 'a.json');
   const b = path.join(dir, 'b.json');
-  run('--games=24', '--jobs=1', `--json=${a}`);
-  run('--games=24', '--jobs=4', `--json=${b}`);
+  run('--only=549', '--games=6', '--jobs=1', `--json=${a}`);
+  run('--only=549', '--games=6', '--jobs=4', `--json=${b}`);
   check('1 process and 4 processes give the same games', fs.readFileSync(a, 'utf8') === fs.readFileSync(b, 'utf8'));
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

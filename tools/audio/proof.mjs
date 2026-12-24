@@ -95,10 +95,11 @@ try {
         }
       };
       must(parts.every((p) => p.TP < -1), 'true peak below -1 dBTP');
-      must(Math.abs(calm.I - fever.I) < 1.5, 'the two layers are equally loud');
+      if (manifest.tracks[track].layers.length > 1) must(Math.abs(calm.I - fever.I) < 1.5, 'the two layers are equally loud');
       must(calm.I > -22 && calm.I < -17, 'music alone between -22 and -17 LUFS');
-      must(calmFx.I - calm.I > 0.5 && feverFx.I - fever.I > 0.5, 'effects are heard over the music');
-      must(calmFx.I - calm.I < 7 && feverFx.I - fever.I < 7, 'effects do not bury the music');
+      const two = manifest.tracks[track].layers.length > 1;
+      must(calmFx.I - calm.I > 0.5 && (!two || feverFx.I - fever.I > 0.5), 'effects are heard over the music');
+      must(calmFx.I - calm.I < 7 && (!two || feverFx.I - fever.I < 7), 'effects do not bury the music');
     }
     await browser.close();
   }

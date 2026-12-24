@@ -20,8 +20,8 @@ export interface TrackInfo {
   loopEnd: number;
   /** How alike the two layers are (0..1); keeps the loudness steady in the crossfade. */
   layerCorrelation: number;
-  /** [calm, fever]: same bars, same tempo, always playing in step. */
-  layers: [LayerInfo, LayerInfo];
+  /** [calm, fever]: same bars, same tempo, always playing in step. A quiet track has only one. */
+  layers: LayerInfo[];
 }
 
 export interface Duck {
@@ -53,7 +53,7 @@ export interface AudioManifest {
 }
 
 /** Semitones above the recorded pitch for step `n` of a chain; it stops rising after `maxSteps`. */
-export function chainSemitones(scale: readonly number[], n: number, maxSteps = 12): number {
+export function chainSemitones(scale: readonly number[], n: number, maxSteps = 7): number {
   const i = Math.max(0, Math.min(maxSteps, Math.floor(n)));
   return 12 * Math.floor(i / scale.length) + (scale[i % scale.length] as number);
 }

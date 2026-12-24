@@ -38,14 +38,17 @@ export class MusicPlayer {
   readonly grid: GridScheduler;
   private readonly manifest: AudioManifest;
   private readonly buffer: (key: string) => AudioBuffer | undefined;
+  /** Plays while the wanted track is still loading: better than silence. */
+  private readonly standIn: string | undefined;
   private live: Live | null = null;
   private want: string | null = null;
   private target = 0;
   private fade = { from: 0, to: 0, t0: 0, dur: 0 };
 
-  constructor(manifest: AudioManifest, buffer: (key: string) => AudioBuffer | undefined) {
+  constructor(manifest: AudioManifest, buffer: (key: string) => AudioBuffer | undefined, standIn?: string) {
     this.manifest = manifest;
     this.buffer = buffer;
+    this.standIn = standIn;
     this.grid = new GridScheduler(() => this.live?.ctx.currentTime ?? 0, { bpm: 120 });
   }
 
@@ -56,6 +59,11 @@ export class MusicPlayer {
 
   get isPlaying(): boolean {
     return !!this.live?.playing;
+  }
+
+  /** The track that sounds now; another one than `track` while that is loading. */
+  get sounding(): string | null {
+    return this.live?.playing ?? null;
   }
 
   /** Where the crossfade is heading: 0 calm, 1 fever. */
@@ -73,7 +81,6 @@ export class MusicPlayer {
   play(id: string): void {
     if (!this.manifest.tracks[id]) throw new Error(`unknown track: ${id}`);
     if (this.want === id && this.live?.playing === id) return;
-    if (this.live?.playing) this.stopSources(0.25);
     this.want = id;
     this.tryStart();
   }
@@ -147,8 +154,10 @@ export class MusicPlayer {
 
   private tryStart(): void {
     const live = this.live;
-    const id = this.want;
-    if (!live || !id) return;
+    if (!live || !this.want) return;
+    const here = (t: string | null | undefined): boolean => !!t && !!this.buffer(`${t}:0`);
+    const id = here(this.want) ? this.want : live.playing ?? (here(this.standIn) ? this.standIn! : this.want);
+    if (live.playing && live.playing !== id) this.stopSources(0.25);
     const info = this.manifest.tracks[id] as TrackInfo;
     if (live.playing === null) {
       if (!this.buffer(`${id}:0`)) return;
@@ -196,6 +205,12 @@ export class MusicPlayer {
     this.grid.stop();
   }
 
+  /** A track with one layer sounds the same at every intensity. */
+  private gains(x: number): [number, number] {
+    const id = this.live?.playing ?? this.want;
+    return id && this.manifest.tracks[id]?.layers.length === 1 ? [1, 0] : layerGains(x, this.rho());
+  }
+
   private rho(): number {
     const id = this.live?.playing ?? this.want;
     return id ? (this.manifest.tracks[id]?.layerCorrelation ?? 0) : 0;
@@ -204,7 +219,7 @@ export class MusicPlayer {
   private applyMix(t: number): void {
     const live = this.live;
     if (!live) return;
-    const g = layerGains(this.mix(t), this.rho());
+    const g = this.gains(this.mix(t));
     live.layers.forEach((l, i) => {
       l.env.hold(t);
       l.env.set(g[i] as number, t);
@@ -219,14 +234,13 @@ export class MusicPlayer {
     // a fade that is still running stops where it is until the new one starts
     const from = this.mix(now);
     const dur = Math.max(0.02, fadeS * Math.abs(to - from));
-    const rho = this.rho();
     const STEPS = 12;
     live.layers.forEach((l, i) => {
       l.env.hold(now);
-      l.env.set(layerGains(from, rho)[i] as number, start);
+      l.env.set(this.gains(from)[i] as number, start);
       for (let k = 1; k <= STEPS; k++) {
         const x = from + ((to - from) * k) / STEPS;
-        l.env.lin(layerGains(x, rho)[i] as number, start + (dur * k) / STEPS);
+        l.env.lin(this.gains(x)[i] as number, start + (dur * k) / STEPS);
       }
     });
     this.fade = { from, to, t0: start, dur };

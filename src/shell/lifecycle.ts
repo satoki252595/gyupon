@@ -14,6 +14,13 @@ export const RESUME_LABEL = 'タップで さいかい';
 
 export type PauseReason = 'hidden' | 'pagehide' | 'user';
 
+export interface PauseAction {
+  label: string;
+  onTap: () => void;
+  /** Asked on the first tap; only the second one does it. */
+  sure?: string;
+}
+
 export interface LifecycleOptions {
   /** Usually `viewport.root`. */
   parent: HTMLElement;
@@ -26,6 +33,8 @@ export interface LifecycleOptions {
   /** Continue the game (e.g. `loop.resume('lifecycle')`). */
   onResume: () => void;
   label?: string;
+  /** More buttons under the resume label (retry, menu ...); they resume the game as well. */
+  actions?: () => PauseAction[];
 }
 
 export interface Lifecycle {
@@ -57,6 +66,7 @@ export function installLifecycle(opts: LifecycleOptions): Lifecycle {
     overlay = tapOverlay(opts.parent, {
       label: opts.label ?? RESUME_LABEL,
       className: 'gs-resume',
+      ...(opts.actions ? { actions: opts.actions().map((a) => ({ ...a, onTap: () => { opts.audio?.resume(); resumeNow(); a.onTap(); } })) } : {}),
       onTap: () => {
         // resume() only asks; the game goes on whether or not the sound comes back
         opts.audio?.resume();

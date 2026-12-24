@@ -55,7 +55,7 @@ export function createHud(parent: HTMLElement): Hud {
       set(icon, label);
       b.addEventListener('click', onTap);
       el.appendChild(b);
-      return { el: b, set, show: (on) => void (b.style.visibility = on ? '' : 'hidden') };
+      return { el: b, set, show: (on) => void (b.style.display = on ? '' : 'none') };
     },
   };
 }

@@ -1,7 +1,17 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
+// @ts-expect-error a plain script without types
+import { SILENCE } from '../tools/silence.mjs';
 import type {} from '../src/shell/debug'; // window.__dbg typing
 
-export const START = 'タップで スタート';
+/** Every test uses this one: its pages are silent (see tools/silence.mjs). */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.addInitScript(SILENCE as string);
+    await use(context);
+  },
+});
+
+export const START = 'タップで はじめる';
 
 /** Collects console errors, page errors and requests to other hosts from now on. */
 export function watchProblems(page: Page): () => string[] {

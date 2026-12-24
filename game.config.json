@@ -6,6 +6,7 @@
   "description": "おまつりの よるの アクションゲーム。ゆびで わを かいて、ぎゅっと しぼって、ぽん！",
   "backdrop": "#1b1440",
   "themeColor": "#1b1440",
+  "publicOrigin": "https://satoki252595.github.io",
   "publicBase": "/gyupon/",
   "testPort": 4181
 }

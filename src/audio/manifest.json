@@ -1,29 +1,356 @@
 {
   "tracks": {
-    "festival": {
-      "bpm": 126,
-      "bars": 32,
+    "title": {
+      "bpm": 90,
+      "bars": 24,
       "beatsPerBar": 4,
       "loopStart": 1,
-      "loopEnd": 61.95238095238095,
-      "layerCorrelation": 0.523,
+      "loopEnd": 65,
+      "layerCorrelation": 0,
+      "layers": [
+        {
+          "file": "title-calm.m4a",
+          "v": "764fcf0fc1",
+          "lufs": -16,
+          "truePeak": -1.8
+        }
+      ]
+    },
+    "festival": {
+      "bpm": 126,
+      "bars": 40,
+      "beatsPerBar": 4,
+      "loopStart": 1,
+      "loopEnd": 77.19047619047619,
+      "layerCorrelation": 0.514,
       "layers": [
         {
           "file": "festival-calm.m4a",
-          "v": "c9c67162d8",
+          "v": "bf37898a3a",
           "lufs": -16,
-          "truePeak": -2.3
+          "truePeak": -2
         },
         {
           "file": "festival-fever.m4a",
-          "v": "bfd659da0c",
-          "lufs": -16,
-          "truePeak": -1.6
+          "v": "dc7aa0829e",
+          "lufs": -15.7,
+          "truePeak": -1.7
         }
       ]
     }
   },
   "sfx": {
+    "tick": {
+      "file": "tick.m4a",
+      "v": "281003fd63",
+      "lufs": -26,
+      "voices": 3,
+      "priority": 1,
+      "minGapMs": 30
+    },
+    "launchbig": {
+      "file": "launchbig.m4a",
+      "v": "b7158d9477",
+      "lufs": -12.3,
+      "voices": 1,
+      "priority": 9,
+      "minGapMs": 120,
+      "duck": {
+        "db": -8,
+        "holdS": 0.2,
+        "releaseS": 0.4
+      }
+    },
+    "join": {
+      "file": "join.m4a",
+      "v": "aedd299889",
+      "lufs": -16,
+      "voices": 5,
+      "priority": 7,
+      "minGapMs": 40
+    },
+    "bank": {
+      "file": "bank.m4a",
+      "v": "b2bae89231",
+      "lufs": -16.2,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 80
+    },
+    "alljoin": {
+      "file": "alljoin.m4a",
+      "v": "15e22ebff2",
+      "lufs": -15.1,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 250,
+      "duck": {
+        "db": -4,
+        "holdS": 0.15,
+        "releaseS": 0.3
+      }
+    },
+    "bunch": {
+      "file": "bunch.m4a",
+      "v": "e10d2a9ce8",
+      "lufs": -19,
+      "voices": 1,
+      "priority": 5,
+      "minGapMs": 200
+    },
+    "bonk": {
+      "file": "bonk.m4a",
+      "v": "ad8b633ad8",
+      "lufs": -17,
+      "voices": 1,
+      "priority": 6,
+      "minGapMs": 200
+    },
+    "tickle": {
+      "file": "tickle.m4a",
+      "v": "294cf5621b",
+      "lufs": -21.1,
+      "voices": 1,
+      "priority": 3,
+      "minGapMs": 200
+    },
+    "stuck": {
+      "file": "stuck.m4a",
+      "v": "ff74da32a6",
+      "lufs": -18,
+      "voices": 1,
+      "priority": 6,
+      "minGapMs": 200
+    },
+    "smash": {
+      "file": "smash.m4a",
+      "v": "18ab98b2a8",
+      "lufs": -17.7,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 100
+    },
+    "bell": {
+      "file": "bell.m4a",
+      "v": "a77d98d364",
+      "lufs": -15,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 300,
+      "duck": {
+        "db": -5,
+        "holdS": 0.25,
+        "releaseS": 0.5
+      }
+    },
+    "gianthit": {
+      "file": "gianthit.m4a",
+      "v": "edbd6a15d4",
+      "lufs": -16.2,
+      "voices": 1,
+      "priority": 6,
+      "minGapMs": 200
+    },
+    "rise": {
+      "file": "rise.m4a",
+      "v": "5295bf347d",
+      "lufs": -17.2,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 500,
+      "duck": {
+        "db": -10,
+        "holdS": 0.5,
+        "releaseS": 0.3
+      }
+    },
+    "giantgo": {
+      "file": "giantgo.m4a",
+      "v": "b3a8b1fb7f",
+      "lufs": -11.2,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 400,
+      "duck": {
+        "db": -12,
+        "holdS": 0.5,
+        "releaseS": 0.6
+      }
+    },
+    "event": {
+      "file": "event.m4a",
+      "v": "571d7ae407",
+      "lufs": -16.3,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 400,
+      "duck": {
+        "db": -5,
+        "holdS": 0.4,
+        "releaseS": 0.4
+      }
+    },
+    "parade": {
+      "file": "parade.m4a",
+      "v": "8a439867d0",
+      "lufs": -16.1,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 400,
+      "duck": {
+        "db": -5,
+        "holdS": 0.7,
+        "releaseS": 0.4
+      }
+    },
+    "store": {
+      "file": "store.m4a",
+      "v": "ed6d79fd1d",
+      "lufs": -19,
+      "voices": 2,
+      "priority": 5,
+      "minGapMs": 120
+    },
+    "streak": {
+      "file": "streak.m4a",
+      "v": "5713c1d9ee",
+      "lufs": -20,
+      "voices": 2,
+      "priority": 5,
+      "minGapMs": 120
+    },
+    "norope": {
+      "file": "norope.m4a",
+      "v": "38502bb77e",
+      "lufs": -22,
+      "voices": 1,
+      "priority": 3,
+      "minGapMs": 200
+    },
+    "finalestart": {
+      "file": "finalestart.m4a",
+      "v": "1e4dc70fea",
+      "lufs": -15.1,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 800,
+      "duck": {
+        "db": -10,
+        "holdS": 0.9,
+        "releaseS": 0.5
+      }
+    },
+    "paid": {
+      "file": "paid.m4a",
+      "v": "f51233269e",
+      "lufs": -23.1,
+      "voices": 2,
+      "priority": 3,
+      "minGapMs": 90
+    },
+    "balloon": {
+      "file": "balloon.m4a",
+      "v": "bdf7cd265a",
+      "lufs": -16.3,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 60
+    },
+    "drum": {
+      "file": "drum.m4a",
+      "v": "cc54a2f7ae",
+      "lufs": -15.1,
+      "voices": 3,
+      "priority": 7,
+      "minGapMs": 50
+    },
+    "gate": {
+      "file": "gate.m4a",
+      "v": "d7cf08f6bb",
+      "lufs": -17,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 100
+    },
+    "no": {
+      "file": "no.m4a",
+      "v": "9933a3a5ae",
+      "lufs": -21,
+      "voices": 1,
+      "priority": 4,
+      "minGapMs": 200
+    },
+    "lantern": {
+      "file": "lantern.m4a",
+      "v": "28d8d76803",
+      "lufs": -17.1,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 80
+    },
+    "stir": {
+      "file": "stir.m4a",
+      "v": "645a54748c",
+      "lufs": -20,
+      "voices": 1,
+      "priority": 5,
+      "minGapMs": 150
+    },
+    "wake": {
+      "file": "wake.m4a",
+      "v": "4c16822285",
+      "lufs": -16,
+      "voices": 1,
+      "priority": 7,
+      "minGapMs": 150
+    },
+    "push": {
+      "file": "push.m4a",
+      "v": "edf5f9af9d",
+      "lufs": -16.1,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 80
+    },
+    "arrive": {
+      "file": "arrive.m4a",
+      "v": "9faa04fef6",
+      "lufs": -14.1,
+      "voices": 1,
+      "priority": 9,
+      "minGapMs": 500,
+      "duck": {
+        "db": -7,
+        "holdS": 0.5,
+        "releaseS": 0.5
+      }
+    },
+    "bossHit": {
+      "file": "bossHit.m4a",
+      "v": "6d248a123b",
+      "lufs": -14.2,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 120,
+      "duck": {
+        "db": -5,
+        "holdS": 0.15,
+        "releaseS": 0.3
+      }
+    },
+    "finale": {
+      "file": "finale.m4a",
+      "v": "a3c24a6a4b",
+      "lufs": -11.1,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 800,
+      "duck": {
+        "db": -12,
+        "holdS": 0.7,
+        "releaseS": 0.9
+      }
+    },
     "tap": {
       "file": "tap.m4a",
       "v": "a1f7e3ef96",
@@ -31,14 +358,6 @@
       "voices": 3,
       "priority": 2,
       "minGapMs": 40
-    },
-    "bounce": {
-      "file": "bounce.m4a",
-      "v": "e1a2a56c0b",
-      "lufs": -25,
-      "voices": 4,
-      "priority": 1,
-      "minGapMs": 45
     },
     "pop": {
       "file": "pop.m4a",
@@ -58,7 +377,7 @@
     },
     "launch": {
       "file": "launch.m4a",
-      "v": "49c4f94ad8",
+      "v": "a292dcefb8",
       "lufs": -13.3,
       "voices": 2,
       "priority": 9,
@@ -67,19 +386,6 @@
         "db": -7,
         "holdS": 0.16,
         "releaseS": 0.35
-      }
-    },
-    "hit": {
-      "file": "hit.m4a",
-      "v": "97be777de0",
-      "lufs": -16.3,
-      "voices": 4,
-      "priority": 6,
-      "minGapMs": 50,
-      "duck": {
-        "db": -3,
-        "holdS": 0.04,
-        "releaseS": 0.15
       }
     },
     "fever": {

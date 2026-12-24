@@ -9,6 +9,7 @@
  * - A new worker waits. The page lets it take over on a safe screen ({type:'take-over'}), so an
  *   update can never replace files under a game in play.
  * - Every page is served from the cache of ONE build, never a mixture.
+ * - On every hello of a page the shell is looked through, and what is missing is fetched again.
  * - Audio is not part of the install. It fills in after the activation, and file by file when it
  *   is used. Its URLs carry a content hash (?v=...), so unchanged files survive an update and
  *   changed ones can never be mistaken for old ones.
@@ -26,19 +27,41 @@ const INDEX = abs('./index.html');
 const SHELL_URLS = new Set(PRECACHE.map(abs));
 const AUDIO_URLS = AUDIO.map(abs);
 
+/** One file of the shell from the network, of this build and no other. */
+async function fresh(p) {
+  const res = await fetch(new Request(abs(p), { cache: 'reload' }));
+  if (!res.ok || res.redirected) throw new Error(`${p}: HTTP ${res.status}`);
+  if (abs(p) === INDEX && !(await res.clone().text()).includes(BUILD_ID)) throw new Error('index.html is of another build');
+  return res;
+}
+
+/**
+ * Another game on this origin (or the browser) may have thrown the shell away. What is missing is
+ * fetched again: all of it or nothing, so the cache never holds two builds. A failure changes
+ * nothing; the next hello tries again.
+ */
+let mending = null;
+function mendShell() {
+  mending ??= (async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    const gone = [];
+    for (const p of PRECACHE) if (!(await cache.match(abs(p)))) gone.push(p);
+    const files = await Promise.all(gone.map(fresh));
+    for (const [i, p] of gone.entries()) await cache.put(abs(p), files[i]);
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      mending = null;
+    });
+  return mending;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       try {
         const cache = await caches.open(SHELL_CACHE);
-        await Promise.all(
-          PRECACHE.map(async (p) => {
-            const res = await fetch(new Request(abs(p), { cache: 'reload' }));
-            if (!res.ok || res.redirected) throw new Error(`${p}: HTTP ${res.status}`);
-            if (abs(p) === INDEX && !(await res.clone().text()).includes(BUILD_ID)) throw new Error('index.html is of another build');
-            await cache.put(abs(p), res);
-          }),
-        );
+        await Promise.all(PRECACHE.map(async (p) => cache.put(abs(p), await fresh(p))));
       } catch (e) {
         await caches.delete(SHELL_CACHE);
         throw e;
@@ -65,7 +88,7 @@ self.addEventListener('message', (event) => {
   if (type === 'take-over') event.waitUntil(self.skipWaiting());
   // A page is open: go on filling (the message keeps the worker alive). A waiting worker does not
   // start before it is in charge.
-  if (type === 'hello' && self.registration.active && self.registration.active.state === 'activated') event.waitUntil(fillAudio());
+  if (type === 'hello' && self.registration.active && self.registration.active.state === 'activated') event.waitUntil(mendShell().then(fillAudio));
 });
 
 let filling = null;

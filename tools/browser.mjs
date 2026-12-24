@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { chromium, webkit } from '@playwright/test';
+import { SILENCE } from './silence.mjs';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const GAME = JSON.parse(fs.readFileSync(path.join(ROOT, 'game.config.json'), 'utf8'));
@@ -39,8 +40,18 @@ export async function serve(dir = path.join(ROOT, 'dist')) {
   throw new Error('the server did not start');
 }
 
-export const launch = (name = 'chromium') =>
-  name === 'webkit' ? webkit.launch() : chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+/** A browser that makes no sound, whatever its pages play. */
+export async function launch(name = 'chromium') {
+  const browser = name === 'webkit' ? await webkit.launch() : await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (o) => {
+    const c = await newContext(o);
+    await c.addInitScript(SILENCE);
+    return c;
+  };
+  browser.newPage = async (o) => (await browser.newContext(o)).newPage();
+  return browser;
+}
 
 export function openPhone(browser, size, more = {}) {
   return browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr, isMobile: true, hasTouch: true, ...more });

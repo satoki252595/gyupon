@@ -21,20 +21,37 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="%TITLE%" />
     <meta property="og:description" content="%DESCRIPTION%" />
-    <meta property="og:image" content="./social-card.png" />
+    <meta property="og:image" content="%PUBLIC_URL%social-card.png" />
+    <meta property="og:url" content="%PUBLIC_URL%" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="%TITLE%" />
     <meta name="twitter:description" content="%DESCRIPTION%" />
-    <meta name="twitter:image" content="./social-card.png" />
+    <meta name="twitter:image" content="%PUBLIC_URL%social-card.png" />
     <style>
       html,
       body {
         background: %BACKDROP%;
       }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        color: #fff;
+        font: 800 38px/1.2 "Hiragino Maru Gothic ProN", "Hiragino Sans", system-ui, sans-serif;
+      }
+      #boot small {
+        font-size: 16px;
+        opacity: 0.8;
+      }
     </style>
   </head>
   <body>
+    <div id="boot">%TITLE%<small>よみこみちゅう…</small></div>
     <noscript>JavaScript が ひつようです</noscript>
-    <script type="module" src="/src/demo/main.ts"></script>
+    <script type="module" src="/src/game/main.ts"></script>
   </body>
 </html>

@@ -1,10 +1,15 @@
-# Release to GitHub Pages. DISABLED until the owner decides to publish:
-# - it never runs by itself (manual start only, no push trigger);
-# - even started by hand it does nothing while the repository variable PAGES_ENABLED is not "yes";
-# - Pages itself is not enabled on this repository.
-name: deploy (disabled)
+# Release to GitHub Pages.
+# - It never runs by itself (manual start only, no push trigger).
+# - Even started by hand it does nothing while the repository variable PAGES_ENABLED is not "yes".
+# - Roll back: start it on main with ref = the tag of the previous release.
+name: deploy
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag to publish (empty = the branch the run is started on)
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -16,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
