@@ -104,7 +104,7 @@ export class Path {
   fit(v: View): void {
     if (this.el.hidden) return;
     this.k = v.k;
-    this.head = v.oy + HEAD * v.k;
+    this.head = Math.ceil(v.oy + HEAD * v.k);
     this.el.style.top = `${this.head}px`;
     this.page.style.height = `${tall * v.k - this.head}px`;
     [...this.page.children].forEach((e, i) => {
